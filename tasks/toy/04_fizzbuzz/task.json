@@ -1,0 +1,5 @@
+{
+  "id": "04_fizzbuzz",
+  "bug_type": "wrong condition order",
+  "description": "fizzbuzz(n) should return 'FizzBuzz' for multiples of 15, 'Fizz' for 3, 'Buzz' for 5, else str(n)."
+}

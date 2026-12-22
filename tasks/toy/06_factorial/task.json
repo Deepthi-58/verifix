@@ -1,0 +1,5 @@
+{
+  "id": "06_factorial",
+  "bug_type": "missing return",
+  "description": "factorial(n) should return n! for n >= 0."
+}

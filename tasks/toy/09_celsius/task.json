@@ -1,0 +1,5 @@
+{
+  "id": "09_celsius",
+  "bug_type": "missing return",
+  "description": "to_fahrenheit(c) should convert Celsius to Fahrenheit."
+}

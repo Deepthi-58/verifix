@@ -1,0 +1,5 @@
+{
+  "id": "08_binary_search",
+  "bug_type": "off-by-one",
+  "description": "index_of(items, target) should return the index of target in a sorted list, or -1."
+}

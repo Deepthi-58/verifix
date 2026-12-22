@@ -1,0 +1,5 @@
+{
+  "id": "01_sum_range",
+  "bug_type": "off-by-one",
+  "description": "sum_to(n) should return 1 + 2 + ... + n."
+}

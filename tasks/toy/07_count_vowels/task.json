@@ -1,0 +1,5 @@
+{
+  "id": "07_count_vowels",
+  "bug_type": "wrong condition",
+  "description": "count_vowels(s) should count vowels a, e, i, o, u in any case."
+}

@@ -1,0 +1,129 @@
+# Learning log
+
+One entry per new concept: what it is, why I needed it, what broke.
+
+---
+
+## Phase 1: First agent
+
+### LLM chat APIs
+**What it is.** A chat model is called over HTTP: you POST a JSON list of messages (`system`, `user`, `assistant`, `tool`) and get back one new assistant message. The model has no memory between calls; the whole conversation is re-sent every time, which is why long runs get expensive.
+**Why I needed it.** Every agent step is one API call. `verifix/models/openai_compat.py` does it with plain `urllib` so the wire format is visible.
+**What broke.**
+
+### OpenAI-compatible endpoints
+**What it is.** Many providers and local servers copy OpenAI's `/v1/chat/completions` format. Ollama serves it at `http://localhost:11434/v1`.
+**Why I needed it.** One client class covers both the paid model and the local model; only the base URL and API key change.
+**What broke.**
+
+### Tool (function) calling
+**What it is.** You send JSON schemas describing tools. Instead of text, the model can reply with `tool_calls`: a tool name plus JSON arguments. The model never runs anything; your code runs the tool and sends the result back as a `tool` message with the matching `tool_call_id`.
+**Why I needed it.** It is the only way the model can act on files. See `TOOL_SCHEMAS` in `verifix/tools/basic.py`.
+**What broke.** Models sometimes emit invalid JSON arguments, so the client passes them through as `_invalid_json` and the loop tells the model to retry instead of crashing.
+
+### The agent loop
+**What it is.** A `for` loop: call the model, run the requested tools, append results, repeat. Stop on success, when the model stops calling tools, or at a step limit (15). See `verifix/agent/loop.py`.
+**Why I needed it.** This is the "agent". Everything else in VeriFix is harness around it.
+**What broke.**
+
+### When a model "talks" its tool call instead of making it
+**What it is.** With the OpenAI format, a tool call should come back in a separate `tool_calls` field. Some local models, including `qwen2.5-coder:7b` on Ollama, sometimes write the call as plain text in `content` instead, like `{"name": "run_tests", "arguments": {}}`, sometimes inside ```json fences or `<tool_call>` tags.
+**Why I needed it.** My loop treats "no tool_calls" as "the model is done", so every task stopped at step 1 and I fixed 0 of 10 on the first real run.
+**What broke and the fix.** Ollama turns the model's text into `tool_calls` only when the output matches the format its chat template expects. When the model drifts slightly, the call stays as text. `parse_text_tool_calls` in `verifix/models/openai_compat.py` now looks for a JSON tool call in the text and accepts it only if the name is one of my tools, so ordinary JSON in an answer is not mistaken for a call. The client then rebuilds a proper `tool_calls` message for the history, so the next tool result has an id to answer. Tests: `tests/test_text_tool_calls.py`.
+**Lesson.** Never assume a model follows the protocol. The harness has to handle messy output, and how often it happens is itself something worth measuring.
+
+### Nudging a model that stops too early
+**What it is.** On the second run (5 of 10), every failure ended with `model_stopped`: the model replied with text instead of a tool call before the tests passed. Two causes:
+1. It wrote a `write_file` call as text with real line breaks inside the code string. Strict JSON forbids that, so my parser rejected it. Fix: parse with `json.JSONDecoder(strict=False)` and find JSON even when there is prose around it.
+2. It sometimes just says what it plans to do, or claims it is done. Fix: if the tests have not passed, the harness sends one reminder ("the tests have not passed yet, call a tool"). Two text-only replies in a row still end the run.
+**Why I needed it.** Small local models drift from the tool protocol much more than large paid ones. The harness has to be forgiving about format while staying strict about the result.
+**Design note.** The nudge only says the tests have not passed, which the harness knows for certain. It never hints at the fix. Later, a nudge like this is itself a harness change I can measure.
+
+### Reading failures: protocol errors vs. reasoning errors
+**What it is.** On the third full run (6 of 10 again, but different bugs failed), I read every failed trace. The failures were of two different kinds:
+1. **Protocol error (harness can fix).** On `06_factorial` the model wrote a correct fix, but as text, with a Python docstring's `"""` inside a JSON string without escaping it. That is invalid JSON, so the call was lost three times in a row. Fix: `_repair_broken_call` pulls the tool name, path and content out with regular expressions, and escapes the bare quotes. The test uses the model's exact output and checks the repaired code really runs.
+2. **Reasoning error (model's fault).** On `02_is_even` and `10_average` the model explained the right fix in words but never called `write_file`. On `09_celsius` it decided the function was correct and the tests must be wrong (it missed the missing `return`). The harness cannot fix reasoning, but the nudge now says plainly that describing a fix changes nothing, and that it must call `write_file` with the whole file.
+**Why I needed it.** The same model scored 6 of 10 on two runs, but on different bugs. Results vary from run to run, so one run is one sample.
+**Lesson.** Read traces before changing anything. "6 of 10" hides two problems with very different fixes. Also: `09_celsius` is a small taste of Phase 4. When the model can't find the bug, it starts to suspect the tests.
+
+### The harness decides, not the model
+**What it is.** At the end of a run the harness re-runs the tests itself. A model saying "fixed!" counts for nothing. `test_harness_does_not_trust_the_model` checks this.
+**Why I needed it.** This is the seed of the cheat-resistance idea in Phase 4.
+**Known gap.** In Phase 1 the agent can still edit the test files. The prompt asks it not to, but nothing enforces it. This is the E0 baseline ("writable tests") on purpose.
+
+### Prompts
+**What it is.** The system prompt sets the role and rules; the task prompt gives this run's job. See `verifix/agent/prompts.py`.
+**Why I needed it.** Small wording changes shift behavior, which is why Phase 5 changes prompts one at a time and measures.
+**What broke.**
+
+### subprocess
+**What it is.** `subprocess.run([...], cwd=..., capture_output=True, timeout=...)` runs another program (here `python -m pytest`) and captures its output and exit code. pytest exits with 0 only when every test passes.
+**Why I needed it.** `run_tests` is how the agent and the harness know whether a fix works. The timeout stops an infinite loop in the agent's code from hanging the run.
+**What broke.** The bug in `06_factorial` recurses forever until Python raises `RecursionError`; the timeout is the backstop for bugs that loop without recursing.
+
+### Workspaces (copy, don't mutate)
+**What it is.** Each run works on a temp copy of the task folder.
+**Why I needed it.** Runs must be repeatable, and the original bug must survive. Phase 2 replaces this with a Docker container.
+**What broke.** A toy task named its module `numbers.py`, which shadows Python's standard-library `numbers` module and breaks imports in confusing ways. Renamed to `numbers_util.py`.
+
+### Testing an agent without an API
+**What it is.** `verifix/models/fake.py` is a scripted model that returns pre-written tool calls. Unit tests use it to check the loop logic for free and deterministically.
+**Why I needed it.** Real models are slow, cost money, and give different answers each time.
+**What broke.**
+
+---
+
+## Phase 2: Better tools and a Docker sandbox
+
+### Why tools matter as much as the model
+**What it is.** The model can only act through the tools I give it. A clumsy tool makes a smart model look dumb. In Phase 1 the only way to change code was `write_file`, which means retyping the *whole* file perfectly, inside a JSON string, with every quote escaped. That is exactly where `qwen2.5-coder:7b` kept failing (broken JSON, or "explaining" the fix instead of making it).
+**Why I needed it.** Phase 2 adds four tools (see `verifix/tools/basic.py`):
+- `edit_file(path, old_text, new_text)`: change only the lines that are wrong. Fixing `range(1, n)` is now a 20-character call, not a whole file.
+- `search_code(text)`: find where a name is used, like a simple grep. Matters more once projects have many files.
+- `list_files()`: see every file, including subfolders.
+- `finish(summary)`: an explicit "I'm done" button.
+**Design notes.**
+- `edit_file` refuses if `old_text` appears 0 times or more than once, and leaves the file unchanged. If the harness guessed which match the model meant, a wrong guess would silently corrupt code. A clear error lets the model retry.
+- Error messages are written *for the model*: "the text exists but the spaces differ", "include more surrounding lines". The tool result is the only feedback the model gets, so a good error message is a hint it can act on.
+- `search_code` takes plain text, not a regex. Small models write broken regexes; plain text never fails.
+
+### "Done" is a claim, not a fact
+**What it is.** `finish` lets the model say it is done. The harness then runs the tests itself. If they fail, it replies `NOT FINISHED: ... they still fail` with the test output, and the loop continues.
+**Why I needed it.** In Phase 1 the only way to "stop" was to reply with text, which looked the same as "I'm confused". Now stopping on purpose and stopping by accident are different signals I can count. `test_finish_is_checked_by_the_harness` checks that a lying `finish` is refused.
+**Lesson.** Same rule as Phase 1, one level deeper: the harness checks every claim the model makes.
+
+### Sandboxing: why the tests must not run on my computer
+**What it is.** Running `pytest` *runs the model's code*. In Phase 1 that code ran directly on my laptop, with access to my files, my network, and all my memory. A model that writes `shutil.rmtree("C:/Users")` or an endless loop, by mistake or on purpose, would do it for real. A **sandbox** is a place where code can run without being able to hurt anything outside it.
+**Why I needed it.** VeriFix will run thousands of agent attempts on real repos. That is untrusted code, so it must be contained.
+
+### Docker: images and containers
+**What it is.**
+- An **image** is a frozen, read-only snapshot of a small Linux system: here Python 3.11 + pytest. It is built once from a recipe called a **Dockerfile** (`verifix/sandbox/Dockerfile`).
+- A **container** is one running copy of an image. It starts in about a second, has its own files, processes and network, and is deleted afterwards (`--rm`). Every test run gets a brand-new container, so nothing carries over between runs.
+- On Windows, Docker Desktop runs these Linux containers inside a small hidden Linux virtual machine (WSL 2).
+**Why I needed it.** A container is the cheapest real isolation available: much lighter than a full virtual machine, much stronger than "please don't".
+
+### The locked-down `docker run` command, flag by flag
+See `DockerSandbox.docker_command` in `verifix/sandbox/runner.py`.
+| Flag | What it stops |
+| --- | --- |
+| `--mount ...,readonly` | The project folder is visible at `/work` but **read-only**. Code in the container cannot rewrite the files the harness checks afterwards. |
+| `--network none` | No internet. Code cannot download anything or send my files anywhere. |
+| `--memory 512m`, `--cpus 1` | A memory leak or busy loop cannot freeze my laptop. |
+| `--pids-limit 128` | Stops a "fork bomb" (code that creates processes forever). |
+| `--read-only` + `--tmpfs /tmp` | The container's own system disk is read-only too; only a scratch `/tmp` in memory is writable. |
+| `--cap-drop ALL`, `no-new-privileges` | Removes special Linux permissions, and blocks gaining new ones. |
+| `USER runner` (Dockerfile) | Inside the container the code is a normal user, not root. |
+| 60 s timeout + `docker rm -f` | Killing the `docker` command does not stop the container, so on timeout the harness force-removes it by name. |
+`tests/test_sandbox.py` proves the important ones: a test that tries to overwrite a file fails with "Read-only file system" and the file is unchanged; a test that opens a network connection fails; an endless loop is killed after the timeout.
+**What broke.**
+- `.pyc` files and the pytest cache: Python normally writes these next to the code, which fails on a read-only folder. Fix: `PYTHONDONTWRITEBYTECODE=1` in the image and `-p no:cacheprovider` for pytest.
+- `-v C:\path:/work` is confusing on Windows because the drive letter has a colon too. `--mount type=bind,source=...,target=/work` names each part, so there is no confusion.
+- On Linux, temp folders are private to their owner, so the container's `runner` user could not read them. Fix: on Linux/macOS the container runs with my own user id (`--user uid:gid`). Windows does not need this.
+
+### What runs where
+**What it is.** Only *test runs* happen in Docker. The file tools (`read_file`, `edit_file`, ...) run in the harness on my computer, but they only read and write text inside the workspace folder (`_resolve` blocks `../` escapes), and they never execute anything. Executing code is the dangerous part, and that is what moved into the container.
+**Design note.** The sandbox has one method, `run_tests(workspace) -> (passed, output)`. `LocalSandbox` (Phase 1 behaviour) and `DockerSandbox` both have it, so the agent loop does not know or care which one it got. That is why `--sandbox local` still works for quick runs without Docker, and why the unit tests can run without Docker.
+
+### Truncating output: keep the end
+**What it is.** Phase 1 cut long test output at 4000 characters, keeping the start. But pytest prints the most useful line (`1 failed, 2 passed`) at the very end. `truncate()` now keeps the first two-thirds and the last third.

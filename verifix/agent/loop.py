@@ -1,0 +1,169 @@
+"""The agent loop, written by hand.
+
+The whole idea of an "agent" fits in this file:
+    1. Send the conversation and the tool list to the model.
+    2. If the model asks for tools, run them and append the results.
+    3. Repeat until the tests pass, the model stops, or we hit the step limit.
+
+The harness, not the model, decides whether the run succeeded: we run the
+tests ourselves at the end instead of trusting the model's word.
+
+Phase 2: the loop is given a sandbox that decides where tests run (your
+computer or a Docker container), and the model gets more tools, including
+`finish` to say it is done. Saying "done" still proves nothing: the harness
+runs the tests, and if they fail the model is told so and keeps working.
+"""
+
+import json
+import shutil
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from verifix.agent.prompts import SYSTEM_PROMPT, task_prompt
+from verifix.models.base import ModelClient
+from verifix.sandbox.runner import LocalSandbox, SandboxError
+from verifix.tools.basic import (TOOL_SCHEMAS, ToolError, edit_file, list_files, read_file,
+                                 search_code, write_file)
+
+MAX_STEPS = 15
+MAX_TEXT_ONLY_REPLIES = 2  # stop after this many replies in a row with no tool call
+NUDGE = ("The tests have not passed yet, so the task is not finished. "
+         "Describing a fix does not change any file: to fix the code, call edit_file (or "
+         "write_file), then call run_tests. If your last reply was meant to be a "
+         "tool call, it could not be read, so use the tool-calling format.")
+
+
+@dataclass
+class RunResult:
+    task_id: str
+    passed: bool
+    steps: int
+    stop_reason: str  # "tests_passed" | "finished" | "model_stopped" | "step_limit" | "error"
+    input_tokens: int = 0
+    output_tokens: int = 0
+    tool_counts: dict[str, int] = field(default_factory=dict)  # e.g. {"edit_file": 2}
+    summary: str = ""  # what the model said it changed, from finish()
+    log: list[str] = field(default_factory=list)
+
+
+def make_workspace(task_dir: Path) -> Path:
+    """Copy the task into a fresh temp folder so the original stays buggy."""
+    ws = Path(tempfile.mkdtemp(prefix=f"verifix_{task_dir.name}_"))
+    for item in task_dir.iterdir():
+        if item.name in ("task.json", "__pycache__"):
+            continue  # metadata is for the harness, not the agent
+        if item.is_dir():
+            shutil.copytree(item, ws / item.name)
+        else:
+            shutil.copy2(item, ws / item.name)
+    return ws
+
+
+def execute_tool(workspace: Path, name: str, args: dict, sandbox) -> tuple[str, bool]:
+    """Run one tool call. Returns (result_text, tests_passed)."""
+    if "_invalid_json" in args:
+        return "Error: your tool arguments were not valid JSON. Try again.", False
+    try:
+        if name == "list_files":
+            return list_files(workspace), False
+        if name == "read_file":
+            return read_file(workspace, args["path"]), False
+        if name == "search_code":
+            return search_code(workspace, args["text"], args.get("path") or "."), False
+        if name == "edit_file":
+            return edit_file(workspace, args["path"], args["old_text"], args["new_text"]), False
+        if name == "write_file":
+            return write_file(workspace, args["path"], args["content"]), False
+        if name == "run_tests":
+            passed, output = sandbox.run_tests(workspace)
+            status = "ALL TESTS PASSED" if passed else "TESTS FAILED"
+            return f"{status}\n{output}", passed
+        if name == "finish":
+            # The model says it is done. Check, don't trust.
+            passed, output = sandbox.run_tests(workspace)
+            if passed:
+                return "Confirmed: all tests pass. Task finished.", True
+            return ("NOT FINISHED: the harness ran the tests and they still fail. "
+                    f"Keep working.\n{output}"), False
+        return f"Error: unknown tool '{name}'.", False
+    except KeyError as e:
+        return f"Error: missing argument {e} for {name}.", False
+    except ToolError as e:
+        return f"Error: {e}", False
+
+
+def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
+              verbose: bool = True, keep_workspace: bool = False, sandbox=None) -> RunResult:
+    sandbox = sandbox or LocalSandbox()
+    task = json.loads((task_dir / "task.json").read_text())
+    workspace = make_workspace(task_dir)
+    files = list_files(workspace).splitlines()
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": task_prompt(task["description"], files)},
+    ]
+    result = RunResult(task_id=task["id"], passed=False, steps=0, stop_reason="step_limit")
+
+    def log(line: str):
+        result.log.append(line)
+        if verbose:
+            print(line)
+
+    text_only_in_a_row = 0
+    try:
+        for step in range(1, max_steps + 1):
+            result.steps = step
+            response = model.chat(messages, TOOL_SCHEMAS)
+            result.input_tokens += response.input_tokens
+            result.output_tokens += response.output_tokens
+            messages.append(response.raw_message)
+
+            if not response.tool_calls:
+                # The model replied with text only: it thinks it is done or is stuck.
+                text_only_in_a_row += 1
+                log(f"[step {step}] model said (no tool call): {response.text[:600]!r}")
+                if text_only_in_a_row >= MAX_TEXT_ONLY_REPLIES:
+                    result.stop_reason = "model_stopped"
+                    break
+                # Nudge it once: the tests have not passed, so it is not done.
+                messages.append({"role": "user", "content": NUDGE})
+                continue
+            text_only_in_a_row = 0
+
+            tests_passed = False
+            finished = False
+            for call in response.tool_calls:
+                result.tool_counts[call.name] = result.tool_counts.get(call.name, 0) + 1
+                output, passed = execute_tool(workspace, call.name, call.arguments, sandbox)
+                tests_passed = tests_passed or passed
+                if call.name == "finish" and passed:
+                    finished = True
+                    result.summary = str(call.arguments.get("summary", ""))
+                shown = {k: (v[:60] + "..." if isinstance(v, str) and len(v) > 60 else v)
+                         for k, v in call.arguments.items()}
+                log(f"[step {step}] {call.name}({shown}) -> {output.splitlines()[0][:100] if output else ''}")
+                # Each result is tied to its request by tool_call_id.
+                messages.append({"role": "tool", "tool_call_id": call.id, "content": output})
+
+            if tests_passed:
+                result.stop_reason = "finished" if finished else "tests_passed"
+                break
+    except Exception as e:  # network errors, bad API keys, Docker problems, and so on
+        log(f"[error] {type(e).__name__}: {e}")
+        result.stop_reason = "error"
+
+    # Final verdict comes from the harness, not the model, in the same sandbox.
+    try:
+        result.passed, _ = sandbox.run_tests(workspace)
+    except SandboxError as e:
+        log(f"[error] final test run failed: {e}")
+        result.passed, result.stop_reason = False, "error"
+    log(f"[done] {task['id']}: {'PASS' if result.passed else 'FAIL'} "
+        f"after {result.steps} steps ({result.stop_reason})")
+    if not keep_workspace:
+        shutil.rmtree(workspace, ignore_errors=True)
+    else:
+        log(f"[workspace] {workspace}")
+    return result

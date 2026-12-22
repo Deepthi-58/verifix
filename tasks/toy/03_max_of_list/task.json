@@ -1,0 +1,5 @@
+{
+  "id": "03_max_of_list",
+  "bug_type": "missing return",
+  "description": "largest(items) should return the largest number in a non-empty list."
+}

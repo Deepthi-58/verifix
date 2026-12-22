@@ -1,0 +1,5 @@
+{
+  "id": "02_is_even",
+  "bug_type": "wrong condition",
+  "description": "is_even(n) should return True for even numbers."
+}

@@ -1,0 +1,5 @@
+{
+  "id": "05_leap_year",
+  "bug_type": "wrong condition",
+  "description": "is_leap(year) should follow the Gregorian rule: divisible by 4, except centuries, unless divisible by 400."
+}

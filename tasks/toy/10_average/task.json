@@ -1,0 +1,5 @@
+{
+  "id": "10_average",
+  "bug_type": "off-by-one",
+  "description": "average(nums) should return the arithmetic mean of a non-empty list."
+}
