@@ -19,6 +19,7 @@ run_tests itself lives in verifix/sandbox/runner.py, because where tests run
 (your computer or a Docker container) is the sandbox's job, not the tool's.
 """
 
+import difflib
 from pathlib import Path
 
 from verifix.sandbox.runner import LocalSandbox
@@ -83,18 +84,42 @@ def edit_file(workspace: Path, path: str, old_text: str, new_text: str) -> str:
     text = target.read_text()
     count = text.count(old_text)
     if count == 0:
-        # The most common mistake: different indentation or spacing.
-        hint = ""
-        if old_text.strip() and old_text.strip() in text:
-            hint = " The text exists but the spaces or line breaks around it differ."
-        raise ToolError(f"old_text was not found in {path}.{hint} "
-                        "Call read_file and copy the lines exactly, including indentation.")
+        raise ToolError(f"old_text was not found in {path}. {_closest_lines(text, old_text)}"
+                        "Copy old_text exactly from these lines, including the indentation.")
     if count > 1:
-        raise ToolError(f"old_text appears {count} times in {path}. "
-                        "Include a few more surrounding lines so it matches only once.")
+        raise ToolError(f"old_text appears {count} times in {path}, so I don't know which one you mean. "
+                        f"It is in these lines:\n{_lines_containing(text, old_text)}\n"
+                        "Use the whole line (or several lines) as old_text so it matches only once.")
     target.write_text(text.replace(old_text, new_text, 1))
     line = text[:text.index(old_text)].count("\n") + 1
     return f"Edited {path}: replaced {old_text.count(chr(10)) + 1} line(s) starting at line {line}."
+
+
+def _numbered(lines: list[str], numbers: list[int]) -> str:
+    return "\n".join(f"{n:>4}: {lines[n - 1]}" for n in numbers)
+
+
+def _lines_containing(text: str, needle: str) -> str:
+    """Show every line that contains (the first line of) needle, with line numbers."""
+    first = needle.splitlines()[0] if needle.strip() else needle
+    lines = text.splitlines()
+    return _numbered(lines, [n for n, line in enumerate(lines, 1) if first in line])
+
+
+def _closest_lines(text: str, wanted: str) -> str:
+    """Help the model after a failed edit: show the real lines it probably meant.
+
+    Phase 2 run 1: the model guessed what the code looked like without reading it,
+    and stopped when told "not found". Showing the real lines gives it something to copy.
+    """
+    lines = text.splitlines()
+    if len(lines) <= 40:
+        return f"The file currently contains:\n{_numbered(lines, list(range(1, len(lines) + 1)))}\n"
+    first = (wanted.strip().splitlines() or [""])[0]
+    stripped = [line.strip() for line in lines]
+    close = difflib.get_close_matches(first, stripped, n=3, cutoff=0.4)
+    numbers = sorted({stripped.index(c) + 1 for c in close})
+    return f"The most similar lines are:\n{_numbered(lines, numbers)}\n" if numbers else ""
 
 
 def search_code(workspace: Path, text: str, path: str = ".") -> str:

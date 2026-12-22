@@ -14,8 +14,8 @@ What we built, in order, and why. Add an entry every time you finish a piece of 
 * Repo skeleton matching the plan (`verifix/agent`, `tools`, `models`, and empty folders for later phases).
 * `tasks/toy/`: 10 small Python files, each with one bug and a pytest test that fails.
 Bug types: off-by-one (01, 08, 10), wrong condition (02, 04, 05, 07), missing return (03, 06, 09).
-* `verifix/models/openai\_compat.py`: one client for Ollama (default, free) and OpenAI (optional).
-* `verifix/tools/basic.py`: `read\_file`, `write\_file`, `run\_tests`, all locked to a workspace folder.
+* `verifix/models/openai\\\_compat.py`: one client for Ollama (default, free) and OpenAI (optional).
+* `verifix/tools/basic.py`: `read\\\_file`, `write\\\_file`, `run\\\_tests`, all locked to a workspace folder.
 * `verifix/agent/loop.py`: the agent loop. 15-step limit, stops when tests pass, harness re-checks at the end.
 * `verifix/models/fake.py` + `tests/`: 29 unit tests that check the loop without any model.
 
@@ -57,4 +57,82 @@ Bug types: off-by-one (01, 08, 10), wrong condition (02, 04, 05, 07), missing re
 \*\*What I learned\*\*
 
 Read the failure traces before changing anything. Some failures were the harness (format problems I could fix), others were the model (reasoning I can't fix).
+
+
+
+\## Phase 2: Better tools and a Docker sandbox (Dec 17-22, 2026)
+
+
+
+\*\*Goal.\*\* Give the agent better tools and run every test inside Docker. Done when `sandbox-check` passes and `toy` (tests in Docker) fixes at least as many as Phase 1 (7 of 10).
+
+
+
+\*\*What was built\*\*
+
+\- New tools: `edit\_file` (change only the wrong lines), `search\_code`, `list\_files`, `finish` (harness re-runs the tests and refuses if they fail).
+
+\- `verifix/sandbox/runner.py` + `Dockerfile`: tests run in a fresh container with the project folder read-only, no network, 512 MB RAM, 1 CPU, 128 processes max, 60 s limit.
+
+\- `--sandbox local` to run without Docker. `python -m verifix sandbox-check` to test Docker.
+
+\- Results table now shows which tools the model used.
+
+
+
+\*\*Setup on my laptop\*\*
+
+\- `wsl --install` failed (needed admin, then the download kept resetting). Fixed by downloading the WSL 3.0.5 .msi in the browser and turning on the Windows features with `dism`.
+
+\- Installed Docker Desktop; `docker run --rm hello-world` worked.
+
+
+
+\*\*Run 1 (Dec 17, qwen2.5-coder:7b, Docker): 5 of 10.\*\*
+
+\- Passed: 01, 03, 05, 08, 10. 01 and 10 failed in Phase 1 and now pass; 10 used `edit\_file`.
+
+\- 06: called `edit\_file(old\_text="1")` 6 times in a row; "1" was in 2 places, so it failed every time (step limit).
+
+\- 07: edited code without reading it, got "not found", gave up.
+
+\- 02, 04: asked "please provide the contents of fizz.py", as if a person would answer.
+
+\- 08: fixed, but one Ollama reply took over 5 minutes (Docker and Ollama share my RAM).
+
+\- 09: still blamed the tests.
+
+\- Fix: edit errors now show the real lines; warning when the model repeats a failed call; nudge says no person is reading; 2 nudges instead of 1; retry once if the model times out.
+
+
+
+\*\*Run 2 (Dec 22, after the fix): 5 of 10.\*\* Passed 01, 05, 07, 08, 10.
+
+
+
+\*\*Run 3 (Dec 22, after the fix): 8 of 10. DONE-CHECK PASSED.\*\*
+
+\- Passed 01, 03, 05, 06, 07, 08, 09, 10. 09 fixed the missing return and confirmed with `finish`.
+
+\- Still fails: 02 and 04 (stopped talking without fixing).
+
+
+
+\*\*What I noticed\*\*
+
+\- 02 and 04 had the exact same token counts in runs 2 and 3. At temperature 0 the model usually repeats itself, so these are real failures, not bad luck.
+
+\- 08 shows PASS with stop reason `model\_stopped`: the fix was right but the model went quiet. The harness checks the files itself, so it still counts.
+
+\- Scores across Phase 2: 5, 5, 8. One run is one sample; Phase 3 (run each task several times, save traces) is how to compare properly.
+
+
+
+\*\*What I learned\*\*
+
+\- A tool's error message is the model's only feedback. "Wrong" doesn't help; "wrong, here are the real lines" does.
+
+\- Small models loop and give up easily. The harness has to notice and nudge.
+
+\- Running the model's code in a container means a bad fix can't touch my files or the internet.
 

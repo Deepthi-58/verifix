@@ -127,3 +127,18 @@ See `DockerSandbox.docker_command` in `verifix/sandbox/runner.py`.
 
 ### Truncating output: keep the end
 **What it is.** Phase 1 cut long test output at 4000 characters, keeping the start. But pytest prints the most useful line (`1 failed, 2 passed`) at the very end. `truncate()` now keeps the first two-thirds and the last third.
+
+### Phase 2, first real run: more tools is not automatically better
+**What happened.** `python -m verifix toy` with the new tools and Docker: **5 of 10** (Phase 1 ended at 7). But the failures changed. `01` and `10` (Phase 1's "explains the fix, never writes it") now **pass**, and `10` used `edit_file` exactly as designed. The new failures came from the new tools and the old habits:
+| Task | What the model did | Whose fault | Fix |
+| --- | --- | --- | --- |
+| 06 | Called `edit_file(old_text="1")` six times in a row. It matched 2 places, so every call failed the same way, until the 15-step limit. | Harness: the error said "2 times" but not *where*, and nothing noticed the loop. | The error now lists the matching lines with numbers. Repeating a call that just failed adds a warning: "you already made this exact call". |
+| 07 | Guessed what the code looked like without reading it; `edit_file` said "not found"; the model gave up. | Mostly model, but the error gave it nothing to copy. | "Not found" now shows the real file (or the closest lines in big files). |
+| 04, 02 | "Please provide the contents of fizz.py." It thought a person would answer. | Model. | The nudge now says: no person is reading, only tool calls do anything, call `read_file`. Three text-only replies in a row (not two) end the run, so there is room for two nudges. |
+| 08 | Fixed it, then the *model call* timed out (Ollama took over 5 minutes for one reply). Scored PASS because the harness checks the files, not the conversation. | Environment: Docker Desktop and Ollama share my RAM. | One automatic retry when the model times out. |
+| 09 | Still says the function is "defined correctly" and blames the tests. | Model reasoning. | Nothing in the harness; it is a useful Phase 4 example. |
+**Lessons.**
+- Tool error messages are the model's only feedback. "Wrong" is not enough; "wrong, here is what is actually there" is something it can act on.
+- Small models loop. A harness should notice the same failing action twice and say so.
+- A 7B model with 7 tools sometimes picks the wrong one (`search_code` for text that is in the test, not the code). More tools means more choices to get wrong. Worth measuring later: same tasks with only the Phase 1 tools.
+- Again: one run is one sample. Compare over several runs before deciding.

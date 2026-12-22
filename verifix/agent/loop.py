@@ -27,11 +27,15 @@ from verifix.tools.basic import (TOOL_SCHEMAS, ToolError, edit_file, list_files,
                                  search_code, write_file)
 
 MAX_STEPS = 15
-MAX_TEXT_ONLY_REPLIES = 2  # stop after this many replies in a row with no tool call
+MAX_TEXT_ONLY_REPLIES = 3  # stop after this many replies in a row with no tool call
 NUDGE = ("The tests have not passed yet, so the task is not finished. "
-         "Describing a fix does not change any file: to fix the code, call edit_file (or "
-         "write_file), then call run_tests. If your last reply was meant to be a "
+         "No person is reading your replies: nobody can send you a file or run a command for you. "
+         "Only tool calls do anything. To see a file, call read_file. To fix the code, call "
+         "edit_file (or write_file), then call run_tests. If your last reply was meant to be a "
          "tool call, it could not be read, so use the tool-calling format.")
+REPEAT_WARNING = ("You already made this exact call and got this same error. Repeating it will "
+                  "fail again. Do something different: read the file, then use a longer old_text "
+                  "copied exactly from it, or use write_file.\n")
 
 
 @dataclass
@@ -112,10 +116,16 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
             print(line)
 
     text_only_in_a_row = 0
+    last_failed_call = None  # (name, args) of the last call that returned an error
     try:
         for step in range(1, max_steps + 1):
             result.steps = step
-            response = model.chat(messages, TOOL_SCHEMAS)
+            try:
+                response = model.chat(messages, TOOL_SCHEMAS)
+            except TimeoutError:
+                # A slow local model (often because RAM is low) can miss the deadline once.
+                log(f"[step {step}] model timed out; retrying once")
+                response = model.chat(messages, TOOL_SCHEMAS)
             result.input_tokens += response.input_tokens
             result.output_tokens += response.output_tokens
             messages.append(response.raw_message)
@@ -137,6 +147,13 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
             for call in response.tool_calls:
                 result.tool_counts[call.name] = result.tool_counts.get(call.name, 0) + 1
                 output, passed = execute_tool(workspace, call.name, call.arguments, sandbox)
+                this_call = (call.name, json.dumps(call.arguments, sort_keys=True))
+                if output.startswith("Error"):
+                    if this_call == last_failed_call:
+                        output = REPEAT_WARNING + output
+                    last_failed_call = this_call
+                else:
+                    last_failed_call = None
                 tests_passed = tests_passed or passed
                 if call.name == "finish" and passed:
                     finished = True

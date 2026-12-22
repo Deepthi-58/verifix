@@ -95,3 +95,37 @@ def test_bad_edit_goes_back_to_the_model():
     ])
     run_agent(SUM_TASK, model, verbose=False)
     assert "not found" in model.calls_seen[1][-1]["content"]
+
+
+# ---- Phase 2 run 1 fixes ----
+
+def test_repeating_a_failed_call_gets_a_warning():
+    bad = [("edit_file", {"path": "mathutils.py", "old_text": "n", "new_text": "m"})]
+    model = ScriptedModel([bad, bad, "stop", "stop", "stop"])
+    run_agent(SUM_TASK, model, verbose=False)
+    first, second = model.calls_seen[1][-1]["content"], model.calls_seen[2][-1]["content"]
+    assert "already made this exact call" not in first
+    assert second.startswith("You already made this exact call")
+
+
+def test_model_gets_two_nudges_before_stopping():
+    model = ScriptedModel(["Please provide the file.", "Please provide it.", "Hmm."])
+    res = run_agent(SUM_TASK, model, verbose=False)
+    assert res.stop_reason == "model_stopped" and res.steps == 3
+    assert "No person is reading" in model.calls_seen[1][-1]["content"]
+
+
+def test_model_timeout_is_retried_once():
+    class SlowOnce(ScriptedModel):
+        timed_out = False
+
+        def chat(self, messages, tools):
+            if not self.timed_out:
+                self.timed_out = True
+                raise TimeoutError("timed out")
+            return super().chat(messages, tools)
+
+    model = SlowOnce([[("edit_file", {"path": "mathutils.py", "old_text": "range(1, n)",
+                                      "new_text": "range(1, n + 1)"})], [("run_tests", {})]])
+    res = run_agent(SUM_TASK, model, verbose=False)
+    assert res.passed and res.stop_reason == "tests_passed"

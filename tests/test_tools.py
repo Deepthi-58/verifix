@@ -51,10 +51,20 @@ def test_edit_file_refuses_missing_or_ambiguous_text(tmp_path):
     assert (tmp_path / "a.py").read_text() == "x = 1\nx = 1\n"  # unchanged after errors
 
 
-def test_edit_file_hints_at_whitespace(tmp_path):
-    (tmp_path / "a.py").write_text("def f():\n    return 1\n")
-    with pytest.raises(ToolError, match="spaces or line breaks"):
-        edit_file(tmp_path, "a.py", "return 1\n\n", "return 2")
+def test_edit_not_found_shows_the_real_file(tmp_path):
+    """Phase 2 run 1, 07_count_vowels: the model guessed a line that wasn't in the file."""
+    (tmp_path / "text.py").write_text('def count_vowels(s):\n    for ch in s:\n        if ch in "aeiou":\n')
+    with pytest.raises(ToolError) as e:
+        edit_file(tmp_path, "text.py", "    return sum(1 for char in s if char in 'aeiou')", "x")
+    assert '   3:         if ch in "aeiou":' in str(e.value)
+
+
+def test_edit_ambiguous_shows_where_it_matches(tmp_path):
+    """Phase 2 run 1, 06_factorial: old_text '1' matched twice, six times in a row."""
+    (tmp_path / "f.py").write_text("def factorial(n):\n    if n == 0:\n        1\n    return n * factorial(n - 1)\n")
+    with pytest.raises(ToolError) as e:
+        edit_file(tmp_path, "f.py", "1", "return 1")
+    assert "   3:         1" in str(e.value) and "   4:     return n * factorial(n - 1)" in str(e.value)
 
 
 def test_edit_file_stays_in_workspace(tmp_path):
