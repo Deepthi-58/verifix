@@ -1,0 +1,7 @@
+{
+  "id": "004_list_oxford",
+  "bug_type": "wrong condition",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "The Oxford comma option of human_readable_list works backwards."
+}

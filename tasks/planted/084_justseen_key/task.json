@@ -1,0 +1,7 @@
+{
+  "id": "084_justseen_key",
+  "bug_type": "wrong argument",
+  "difficulty": "easy",
+  "source": "more_itertools",
+  "description": "unique_justseen ignores the key function, so 'C' and 'c' are both kept with key=str.lower."
+}

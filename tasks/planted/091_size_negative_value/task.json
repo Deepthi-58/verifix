@@ -1,0 +1,7 @@
+{
+  "id": "091_size_negative_value",
+  "bug_type": "missing step",
+  "difficulty": "medium",
+  "source": "humanize",
+  "description": "naturalsize(-4096, binary=True) gives '-4096 Bytes' instead of '-4.0 KiB'."
+}

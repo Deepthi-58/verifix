@@ -1,0 +1,7 @@
+{
+  "id": "047_queue_pop_forget",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "boltons",
+  "description": "After popping tasks, len(queue) is still the old number, and popped tasks can be removed again without an error."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "012_indent_blank_lines",
+  "bug_type": "wrong condition",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "indent() adds trailing spaces to empty lines. Empty lines should stay empty."
+}

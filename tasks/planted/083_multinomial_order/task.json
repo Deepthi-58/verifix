@@ -1,0 +1,7 @@
+{
+  "id": "083_multinomial_order",
+  "bug_type": "wrong call",
+  "difficulty": "medium",
+  "source": "more_itertools",
+  "description": "multinomial returns numbers that are far too small: multinomial(5, 2, 2, 1, 1) should be 83160."
+}

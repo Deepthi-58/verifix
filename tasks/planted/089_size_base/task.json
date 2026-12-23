@@ -1,0 +1,7 @@
+{
+  "id": "089_size_base",
+  "bug_type": "wrong condition",
+  "difficulty": "medium",
+  "source": "humanize",
+  "description": "naturalsize(3000, binary=True) gives '3.0 KiB'. Binary units use 1024, so it should be '2.9 KiB'."
+}

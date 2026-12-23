@@ -1,0 +1,7 @@
+{
+  "id": "098_cache_update_size",
+  "bug_type": "wrong formula",
+  "difficulty": "hard",
+  "source": "cachetools",
+  "description": "After replacing a value with a smaller one, the cache's currsize is too big, so it evicts items too early."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "077_convolve_order",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "more_itertools",
+  "description": "Multiplying polynomials with convolve gives wrong coefficients: (x^2 - x - 20)(x - 3) should be 1, -4, -17, 60."
+}

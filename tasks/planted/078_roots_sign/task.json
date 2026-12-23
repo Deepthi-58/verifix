@@ -1,0 +1,7 @@
+{
+  "id": "078_roots_sign",
+  "bug_type": "wrong sign",
+  "difficulty": "easy",
+  "source": "more_itertools",
+  "description": "polynomial_from_roots gives the polynomial for the opposite roots (5 is treated as -5)."
+}

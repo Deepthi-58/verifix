@@ -1,0 +1,7 @@
+{
+  "id": "042_duration_swapped",
+  "bug_type": "wrong order",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "decimal_relative_time returns a negative number for times in the past and a positive one for the future. It should be the other way round."
+}

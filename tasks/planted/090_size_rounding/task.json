@@ -1,0 +1,7 @@
+{
+  "id": "090_size_rounding",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "humanize",
+  "description": "naturalsize(999999) shows '1000.0 kB'. It should move up to '1.0 MB'."
+}

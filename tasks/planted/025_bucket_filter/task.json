@@ -1,0 +1,7 @@
+{
+  "id": "025_bucket_filter",
+  "bug_type": "wrong condition",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "bucketize keeps the buckets that key_filter should exclude, and drops the others."
+}

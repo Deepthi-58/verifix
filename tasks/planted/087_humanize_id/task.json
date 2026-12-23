@@ -1,0 +1,7 @@
+{
+  "id": "087_humanize_id",
+  "bug_type": "wrong pattern",
+  "difficulty": "medium",
+  "source": "inflection",
+  "description": "humanize('author_id') should drop the '_id' ending and give 'Author'."
+}

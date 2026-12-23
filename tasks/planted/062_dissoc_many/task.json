@@ -1,0 +1,7 @@
+{
+  "id": "062_dissoc_many",
+  "bug_type": "wrong call",
+  "difficulty": "hard",
+  "source": "toolz",
+  "description": "dissoc returns the removed keys instead of the rest when most of the keys are removed."
+}

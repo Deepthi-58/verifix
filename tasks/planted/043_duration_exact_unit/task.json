@@ -1,0 +1,7 @@
+{
+  "id": "043_duration_exact_unit",
+  "bug_type": "wrong call",
+  "difficulty": "hard",
+  "source": "boltons",
+  "description": "A difference of exactly one day is reported as (24.0, 'hours') instead of (1.0, 'day')."
+}

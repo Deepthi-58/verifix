@@ -1,0 +1,7 @@
+{
+  "id": "068_topk_smallest",
+  "bug_type": "wrong call",
+  "difficulty": "easy",
+  "source": "toolz",
+  "description": "topk returns the smallest items instead of the largest."
+}

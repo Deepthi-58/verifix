@@ -1,0 +1,7 @@
+{
+  "id": "022_range_offset_ignored",
+  "bug_type": "wrong formula",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "chunk_ranges returns nothing, or too few ranges, when input_offset is set."
+}

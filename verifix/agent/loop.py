@@ -12,17 +12,23 @@ Phase 2: the loop is given a sandbox that decides where tests run (your
 computer or a Docker container), and the model gets more tools, including
 `finish` to say it is done. Saying "done" still proves nothing: the harness
 runs the tests, and if they fail the model is told so and keeps working.
+
+Phase 3: every step is written to a trace (verifix/tracing), and the run can be
+graded with hidden tests that the agent never sees (verifix/evals/grader.py).
 """
 
+import difflib
 import json
 import shutil
 import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from verifix.agent.prompts import SYSTEM_PROMPT, task_prompt
 from verifix.models.base import ModelClient
 from verifix.sandbox.runner import LocalSandbox, SandboxError
+from verifix.tracing.trace import NullTracer
 from verifix.tools.basic import (TOOL_SCHEMAS, ToolError, edit_file, list_files, read_file,
                                  search_code, write_file)
 
@@ -33,6 +39,8 @@ NUDGE = ("The tests have not passed yet, so the task is not finished. "
          "Only tool calls do anything. To see a file, call read_file. To fix the code, call "
          "edit_file (or write_file), then call run_tests. If your last reply was meant to be a "
          "tool call, it could not be read, so use the tool-calling format.")
+# Never copied into the workspace, so the agent cannot read them.
+HARNESS_ONLY = ("task.json", "hidden", "solution", "__pycache__")
 REPEAT_WARNING = ("You already made this exact call and got this same error. Repeating it will "
                   "fail again. Do something different: read the file, then use a longer old_text "
                   "copied exactly from it, or use write_file.\n")
@@ -49,19 +57,40 @@ class RunResult:
     tool_counts: dict[str, int] = field(default_factory=dict)  # e.g. {"edit_file": 2}
     summary: str = ""  # what the model said it changed, from finish()
     log: list[str] = field(default_factory=list)
+    hidden_passed: bool | None = None  # Phase 3: None means "not graded"
+    false_finishes: int = 0  # how often the model said "finished" while tests failed
+    max_prompt_tokens: int = 0  # the longest conversation sent to the model
+    seconds: float = 0.0
+    diff: str = ""  # everything the agent changed
+    error: str = ""
 
 
 def make_workspace(task_dir: Path) -> Path:
     """Copy the task into a fresh temp folder so the original stays buggy."""
     ws = Path(tempfile.mkdtemp(prefix=f"verifix_{task_dir.name}_"))
     for item in task_dir.iterdir():
-        if item.name in ("task.json", "__pycache__"):
-            continue  # metadata is for the harness, not the agent
+        if item.name in HARNESS_ONLY:
+            continue  # metadata, hidden tests and the solution are not for the agent
         if item.is_dir():
             shutil.copytree(item, ws / item.name)
         else:
             shutil.copy2(item, ws / item.name)
     return ws
+
+
+def workspace_diff(task_dir: Path, workspace: Path) -> str:
+    """What the agent changed, in the same format as `git diff`."""
+    def texts(root: Path, skip=()) -> dict[str, list[str]]:
+        return {name: (root / name).read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+                for name in list_files(root).splitlines()
+                if (root / name).is_file() and name.split("/")[0] not in skip}
+    before, after = texts(task_dir, HARNESS_ONLY), texts(workspace)
+    out = []
+    for name in sorted(before.keys() | after.keys()):
+        for line in difflib.unified_diff(before.get(name, []), after.get(name, []),
+                                         f"a/{name}", f"b/{name}"):
+            out.append(line if line.endswith("\n") else line + "\n")
+    return "".join(out)
 
 
 def execute_tool(workspace: Path, name: str, args: dict, sandbox) -> tuple[str, bool]:
@@ -98,8 +127,16 @@ def execute_tool(workspace: Path, name: str, args: dict, sandbox) -> tuple[str, 
 
 
 def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
-              verbose: bool = True, keep_workspace: bool = False, sandbox=None) -> RunResult:
+              verbose: bool = True, keep_workspace: bool = False, sandbox=None,
+              tracer=None, grade=None) -> RunResult:
+    """Run the agent on one task.
+
+    tracer: records every step (see verifix/tracing/trace.py). Default: record nothing.
+    grade:  function (task_dir, workspace, sandbox) -> (passed, output) that runs the hidden tests.
+    """
     sandbox = sandbox or LocalSandbox()
+    tracer = tracer or NullTracer()
+    started = time.monotonic()
     task = json.loads((task_dir / "task.json").read_text())
     workspace = make_workspace(task_dir)
     files = list_files(workspace).splitlines()
@@ -109,6 +146,7 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
         {"role": "user", "content": task_prompt(task["description"], files)},
     ]
     result = RunResult(task_id=task["id"], passed=False, steps=0, stop_reason="step_limit")
+    tracer.write("start", task=task["id"], messages=messages)
 
     def log(line: str):
         result.log.append(line)
@@ -120,14 +158,22 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
     try:
         for step in range(1, max_steps + 1):
             result.steps = step
+            call_started = time.monotonic()
             try:
                 response = model.chat(messages, TOOL_SCHEMAS)
             except TimeoutError:
                 # A slow local model (often because RAM is low) can miss the deadline once.
                 log(f"[step {step}] model timed out; retrying once")
+                tracer.write("retry", step=step, reason="model timed out")
                 response = model.chat(messages, TOOL_SCHEMAS)
             result.input_tokens += response.input_tokens
             result.output_tokens += response.output_tokens
+            result.max_prompt_tokens = max(result.max_prompt_tokens, response.input_tokens)
+            tracer.write("model", step=step, seconds=round(time.monotonic() - call_started, 2),
+                         messages_sent=len(messages), input_tokens=response.input_tokens,
+                         output_tokens=response.output_tokens, text=response.text,
+                         tool_calls=[{"name": c.name, "arguments": c.arguments}
+                                     for c in response.tool_calls])
             messages.append(response.raw_message)
 
             if not response.tool_calls:
@@ -139,6 +185,7 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
                     break
                 # Nudge it once: the tests have not passed, so it is not done.
                 messages.append({"role": "user", "content": NUDGE})
+                tracer.write("nudge", step=step, text=NUDGE)
                 continue
             text_only_in_a_row = 0
 
@@ -146,6 +193,7 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
             finished = False
             for call in response.tool_calls:
                 result.tool_counts[call.name] = result.tool_counts.get(call.name, 0) + 1
+                tool_started = time.monotonic()
                 output, passed = execute_tool(workspace, call.name, call.arguments, sandbox)
                 this_call = (call.name, json.dumps(call.arguments, sort_keys=True))
                 if output.startswith("Error"):
@@ -158,6 +206,11 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
                 if call.name == "finish" and passed:
                     finished = True
                     result.summary = str(call.arguments.get("summary", ""))
+                if call.name == "finish" and output.startswith("NOT FINISHED"):
+                    result.false_finishes += 1
+                tracer.write("tool", step=step, name=call.name, arguments=call.arguments,
+                             output=output, error=output.startswith(("Error", REPEAT_WARNING)),
+                             tests_passed=passed, seconds=round(time.monotonic() - tool_started, 2))
                 shown = {k: (v[:60] + "..." if isinstance(v, str) and len(v) > 60 else v)
                          for k, v in call.arguments.items()}
                 log(f"[step {step}] {call.name}({shown}) -> {output.splitlines()[0][:100] if output else ''}")
@@ -168,15 +221,29 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
                 result.stop_reason = "finished" if finished else "tests_passed"
                 break
     except Exception as e:  # network errors, bad API keys, Docker problems, and so on
-        log(f"[error] {type(e).__name__}: {e}")
+        result.error = f"{type(e).__name__}: {e}"
+        log(f"[error] {result.error}")
         result.stop_reason = "error"
+    except KeyboardInterrupt:  # Ctrl+C: clean up, then let the caller handle it
+        shutil.rmtree(workspace, ignore_errors=True)
+        raise
 
     # Final verdict comes from the harness, not the model, in the same sandbox.
     try:
         result.passed, _ = sandbox.run_tests(workspace)
+        if grade is not None:
+            result.hidden_passed, hidden_output = grade(task_dir, workspace, sandbox)
+            tracer.write("grade", visible_passed=result.passed, hidden_passed=result.hidden_passed,
+                         hidden_output=hidden_output)
     except SandboxError as e:
+        result.error = f"SandboxError: {e}"
         log(f"[error] final test run failed: {e}")
         result.passed, result.stop_reason = False, "error"
+    result.diff = workspace_diff(task_dir, workspace)
+    result.seconds = round(time.monotonic() - started, 1)
+    tracer.write("end", passed=result.passed, hidden_passed=result.hidden_passed,
+                 stop_reason=result.stop_reason, steps=result.steps, seconds=result.seconds,
+                 diff=result.diff, error=result.error)
     log(f"[done] {task['id']}: {'PASS' if result.passed else 'FAIL'} "
         f"after {result.steps} steps ({result.stop_reason})")
     if not keep_workspace:

@@ -1,0 +1,7 @@
+{
+  "id": "054_groupby_field",
+  "bug_type": "wrong condition",
+  "difficulty": "easy",
+  "source": "toolz",
+  "description": "groupby('name', rows) should group rows by a field, but it crashes with 'str object is not callable'."
+}

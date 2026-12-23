@@ -1,0 +1,7 @@
+{
+  "id": "048_queue_removed_task",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "boltons",
+  "description": "Removing two tasks in a row makes the queue return garbage: peek and pop give back an internal marker object."
+}

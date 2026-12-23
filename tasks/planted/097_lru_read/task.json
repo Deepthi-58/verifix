@@ -1,0 +1,7 @@
+{
+  "id": "097_lru_read",
+  "bug_type": "missing step",
+  "difficulty": "medium",
+  "source": "cachetools",
+  "description": "The LRU cache throws away items that were just read. Reading an item should make it the most recent one."
+}

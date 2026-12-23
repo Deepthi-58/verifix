@@ -1,0 +1,7 @@
+{
+  "id": "082_sieve_square",
+  "bug_type": "off-by-one",
+  "difficulty": "hard",
+  "source": "more_itertools",
+  "description": "sieve(30) contains numbers that are not prime, such as 25."
+}

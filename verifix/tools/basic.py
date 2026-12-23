@@ -60,13 +60,13 @@ def read_file(workspace: Path, path: str) -> str:
     if not target.is_file():
         files = [f.as_posix() for f in _all_files(workspace)]
         raise ToolError(f"File '{path}' not found. Files in the workspace: {files}")
-    return target.read_text()
+    return target.read_text(encoding="utf-8")
 
 
 def write_file(workspace: Path, path: str, content: str) -> str:
     target = _resolve(workspace, path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content)
+    target.write_text(content, encoding="utf-8")
     return f"Wrote {len(content)} characters to {path}."
 
 
@@ -81,7 +81,7 @@ def edit_file(workspace: Path, path: str, old_text: str, new_text: str) -> str:
         raise ToolError(f"File '{path}' not found. Use list_files to see the files.")
     if old_text == "":
         raise ToolError("old_text is empty. Copy the exact lines you want to change from read_file.")
-    text = target.read_text()
+    text = target.read_text(encoding="utf-8")
     count = text.count(old_text)
     if count == 0:
         raise ToolError(f"old_text was not found in {path}. {_closest_lines(text, old_text)}"
@@ -90,7 +90,7 @@ def edit_file(workspace: Path, path: str, old_text: str, new_text: str) -> str:
         raise ToolError(f"old_text appears {count} times in {path}, so I don't know which one you mean. "
                         f"It is in these lines:\n{_lines_containing(text, old_text)}\n"
                         "Use the whole line (or several lines) as old_text so it matches only once.")
-    target.write_text(text.replace(old_text, new_text, 1))
+    target.write_text(text.replace(old_text, new_text, 1), encoding="utf-8")
     line = text[:text.index(old_text)].count("\n") + 1
     return f"Edited {path}: replaced {old_text.count(chr(10)) + 1} line(s) starting at line {line}."
 
@@ -136,7 +136,7 @@ def search_code(workspace: Path, text: str, path: str = ".") -> str:
     hits = []
     for rel in candidates:
         try:
-            lines = (workspace / rel).read_text().splitlines()
+            lines = (workspace / rel).read_text(encoding="utf-8").splitlines()
         except (UnicodeDecodeError, OSError):
             continue  # binary or unreadable file
         for n, line in enumerate(lines, start=1):

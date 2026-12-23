@@ -1,0 +1,16 @@
+{
+  "run_id": "2026-12-22_153737_qwen2.5-coder-7b",
+  "model": "ollama:qwen2.5-coder:7b",
+  "temperature": 0.2,
+  "seeds": 1,
+  "sandbox": "docker",
+  "max_steps": 15,
+  "price_in": 0.0,
+  "price_out": 0.0,
+  "started": "2026-12-22T15:37:37",
+  "tasks": [
+    "01_sum_range",
+    "027_partition_first_match",
+    "064_get_in_no_default"
+  ]
+}

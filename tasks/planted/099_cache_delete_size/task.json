@@ -1,0 +1,7 @@
+{
+  "id": "099_cache_delete_size",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "cachetools",
+  "description": "Deleting items does not free space in a cache that uses getsizeof: currsize never goes down."
+}

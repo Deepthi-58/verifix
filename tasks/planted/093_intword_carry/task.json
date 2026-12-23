@@ -1,0 +1,7 @@
+{
+  "id": "093_intword_carry",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "humanize",
+  "description": "intword(999999999) gives '1.0 million' instead of '1.0 billion'."
+}

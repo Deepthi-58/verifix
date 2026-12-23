@@ -1,0 +1,7 @@
+{
+  "id": "085_camelize_lower_first",
+  "bug_type": "wrong index",
+  "difficulty": "easy",
+  "source": "inflection",
+  "description": "camelize(..., False) repeats the first letter: 'dDeviceType'."
+}

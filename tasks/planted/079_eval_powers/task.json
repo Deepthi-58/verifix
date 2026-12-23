@@ -1,0 +1,7 @@
+{
+  "id": "079_eval_powers",
+  "bug_type": "off-by-one",
+  "difficulty": "medium",
+  "source": "more_itertools",
+  "description": "polynomial_eval gives wrong results. Coefficients are listed from the highest power down."
+}

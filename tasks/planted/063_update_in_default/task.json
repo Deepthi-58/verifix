@@ -1,0 +1,7 @@
+{
+  "id": "063_update_in_default",
+  "bug_type": "wrong variable",
+  "difficulty": "easy",
+  "source": "toolz",
+  "description": "update_in does not apply the function when the key is missing and the default is used."
+}

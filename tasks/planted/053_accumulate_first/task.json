@@ -1,0 +1,7 @@
+{
+  "id": "053_accumulate_first",
+  "bug_type": "missing step",
+  "difficulty": "medium",
+  "source": "toolz",
+  "description": "accumulate() leaves out the first value: [1, 2, 3] should give 1, 3, 6."
+}

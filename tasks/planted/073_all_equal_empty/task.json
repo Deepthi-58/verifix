@@ -1,0 +1,7 @@
+{
+  "id": "073_all_equal_empty",
+  "bug_type": "wrong branch",
+  "difficulty": "easy",
+  "source": "more_itertools",
+  "description": "all_equal says True for 'aaab'."
+}

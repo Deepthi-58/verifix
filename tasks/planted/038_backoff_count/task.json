@@ -1,0 +1,7 @@
+{
+  "id": "038_backoff_count",
+  "bug_type": "off-by-one",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "Without count=, backoff_iter ends one step too early and never reaches the stop value."
+}

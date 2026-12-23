@@ -1,0 +1,7 @@
+{
+  "id": "003_size_negative",
+  "bug_type": "missing step",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "Negative sizes (used for 'space freed') are always shown in bytes: -2048 gives '-2048B' instead of '-2K'."
+}

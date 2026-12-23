@@ -1,0 +1,7 @@
+{
+  "id": "086_underscore_acronym",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "inflection",
+  "description": "underscore('HTMLPage') gives 'htmlpage'. It should be 'html_page'."
+}

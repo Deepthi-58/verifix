@@ -1,0 +1,7 @@
+{
+  "id": "007_empty_entry",
+  "bug_type": "wrong branch",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "An empty page range should mean 'no pages', but parse_int_list('') returns [0]."
+}

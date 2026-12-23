@@ -1,0 +1,7 @@
+{
+  "id": "074_roundrobin_drop",
+  "bug_type": "off-by-one",
+  "difficulty": "hard",
+  "source": "more_itertools",
+  "description": "roundrobin loses the remaining items of the longest input: ('ABCD', 'E') should give AEBCD, but it stops after AEB."
+}

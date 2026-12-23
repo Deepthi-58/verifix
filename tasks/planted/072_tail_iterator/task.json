@@ -1,0 +1,7 @@
+{
+  "id": "072_tail_iterator",
+  "bug_type": "wrong argument",
+  "difficulty": "easy",
+  "source": "toolz",
+  "description": "tail(2, ...) returns everything when it is given an iterator instead of a list."
+}

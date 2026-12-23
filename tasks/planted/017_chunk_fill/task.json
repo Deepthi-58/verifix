@@ -1,0 +1,7 @@
+{
+  "id": "017_chunk_fill",
+  "bug_type": "wrong formula",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "chunked_iter with fill= pads the last chunk to the wrong length."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "065_merge_order",
+  "bug_type": "wrong condition",
+  "difficulty": "hard",
+  "source": "toolz",
+  "description": "Merging two sorted lists gives a list that is not sorted."
+}

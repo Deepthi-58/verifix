@@ -1,0 +1,7 @@
+{
+  "id": "037_backoff_cap",
+  "bug_type": "missing step",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "The delays from backoff_iter grow past the maximum (stop)."
+}

@@ -2,6 +2,12 @@ __pycache__/
 *.pyc
 .venv/
 .env
+# Traces are big, so they stay on this computer. The results tables go to GitHub.
 results/*
 !results/.gitkeep
+!results/*/
+results/*/*
+!results/*/summary.md
+!results/*/results.csv
+!results/*/config.json
 *.egg-info/

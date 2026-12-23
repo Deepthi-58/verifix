@@ -1,0 +1,7 @@
+{
+  "id": "040_ceil_exact",
+  "bug_type": "wrong call",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "ceil(4, options=...) should return 4 when 4 is one of the options, but it jumps to the next one."
+}

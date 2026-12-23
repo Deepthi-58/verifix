@@ -1,0 +1,7 @@
+{
+  "id": "034_path_default_none",
+  "bug_type": "wrong condition",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "get_path(..., default=None) raises an error for a missing key. It should return None."
+}

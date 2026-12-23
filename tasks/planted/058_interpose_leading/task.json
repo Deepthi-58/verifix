@@ -1,0 +1,7 @@
+{
+  "id": "058_interpose_leading",
+  "bug_type": "missing step",
+  "difficulty": "medium",
+  "source": "toolz",
+  "description": "interpose puts an extra separator in front of the first item."
+}

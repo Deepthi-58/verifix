@@ -1,0 +1,7 @@
+{
+  "id": "051_oto_pop_inverse",
+  "bug_type": "missing step",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "pop() removes the key but the value can still be looked up through .inv."
+}

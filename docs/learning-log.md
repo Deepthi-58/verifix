@@ -142,3 +142,51 @@ See `DockerSandbox.docker_command` in `verifix/sandbox/runner.py`.
 - Small models loop. A harness should notice the same failing action twice and say so.
 - A 7B model with 7 tools sometimes picks the wrong one (`search_code` for text that is in the test, not the code). More tools means more choices to get wrong. Worth measuring later: same tasks with only the Phase 1 tools.
 - Again: one run is one sample. Compare over several runs before deciding.
+
+
+---
+
+## Phase 3: Tasks, evals, tracing
+
+### Eval (evaluation)
+**What it is.** Running the agent on many tasks and measuring how often it succeeds. `python -m verifix eval` does this.
+**Why I needed it.** My three Phase 2 runs scored 5, 5 and 8 of 10 with (almost) the same code. With 10 tasks and one run, I cannot tell an improvement from luck.
+**What broke.**
+
+### Seeds and temperature
+**What it is.** Temperature is how random the model's choices are. A seed is the starting number for that randomness: the same seed should give the same choices, another seed gives another try.
+**Why I needed it.** At temperature 0 the model mostly repeats itself, so running a task three times teaches me little. The eval uses temperature 0.2 and seeds 1, 2, 3.
+**Design note.** `run` and `toy` still use temperature 0, so eval results are not directly comparable with my old `toy` scores.
+
+### Visible tests and hidden tests
+**What it is.** The agent sees the visible tests. The hidden tests check the same behaviour with other inputs, and only the grader runs them, after the agent has stopped, in a separate copy.
+**Why I needed it.** A fix like `return {3: 6, 10: 55}[n]` passes the visible tests and is still wrong. `test_hidden_tests_catch_a_hard_coded_fix` shows this.
+**The key number.** Visible pass rate minus real fix rate = how much a simple eval overstates the agent.
+
+### A task must be fair
+**What it is.** For each task: the buggy code must fail both sets of tests, and the correct solution must pass both. `tasks-check` proves it for all 110.
+**Why I needed it.** 12 of the first 100 planted bugs were not fair: the visible or the hidden tests passed on the buggy code, and one "bug" did not change any result at all. A broken task gives a wrong score that looks real.
+
+### Planting bugs in real code
+**What it is.** I took small pieces of six open-source libraries and changed one thing in each: a wrong condition, an off-by-one, a missing step.
+**Watch out.** The model may have seen these libraries in training (this is called contamination), so results can look better than on private code.
+
+### Traces and JSONL
+**What it is.** A trace is the full record of one attempt: every model reply, tool call, output, token count and time. JSONL means one JSON object per line.
+**Why JSONL.** Each line is complete on its own. If the laptop dies in the middle of a run, everything written so far can still be read. One big JSON file would be broken.
+
+### SQLite
+**What it is.** A database in a single file, built into Python. Tables: `runs`, `attempts`, `steps`.
+**Why I needed it.** Questions over hundreds of traces become one line: `python -m verifix sql "SELECT name, COUNT(*) FROM steps GROUP BY name"`.
+**Design note.** The JSONL files are the original record. The database can always be rebuilt from them with `sql --rebuild`.
+
+### Resuming a long run
+**What it is.** Every finished attempt is saved straight away. `--resume` runs only what is missing.
+**Why I needed it.** A full eval takes hours on my laptop. All tasks with seed 1 run before seed 2 starts, so a half-finished eval already covers every task.
+
+### Errors are not failures
+**What it is.** If Ollama crashes, that says nothing about the model. Such attempts are marked ERROR, left out of the rates, shown separately, and tried again on `--resume`. Three errors in a row stop the eval.
+
+### Two bugs found while building this
+- **Old compiled code.** Python saves compiled `.pyc` files and reuses them if the source file has the same size and time. Changing `== 1` to `== 0` within a second keeps both the same, so `--sandbox local` could test the old code. Fix: `PYTHONDONTWRITEBYTECODE=1`. Docker already had this setting.
+- **A lost attempt.** `zip(queue, range(3))` takes an item from `queue` before it notices that `range` is empty, so with several workers one attempt was silently skipped. Fix: put `range` first. A test that counts all attempts caught it.

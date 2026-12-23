@@ -1,0 +1,7 @@
+{
+  "id": "064_get_in_no_default",
+  "bug_type": "wrong condition",
+  "difficulty": "easy",
+  "source": "toolz",
+  "description": "get_in raises an error for missing keys when it should return the default, and hides the error when no_default=True."
+}

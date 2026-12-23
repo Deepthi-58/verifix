@@ -1,0 +1,7 @@
+{
+  "id": "018_chunk_zero_size",
+  "bug_type": "wrong condition",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "Asking for chunks of size 0 should raise ValueError, but it silently gives nothing."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "032_same_ref",
+  "bug_type": "wrong condition",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "same([1, 1, 2]) and same([1, 1]) give the wrong answer unless I pass ref myself."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "094_intword_negative",
+  "bug_type": "missing step",
+  "difficulty": "easy",
+  "source": "humanize",
+  "description": "intword drops the minus sign of negative numbers."
+}

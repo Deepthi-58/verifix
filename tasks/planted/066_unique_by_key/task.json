@@ -1,0 +1,7 @@
+{
+  "id": "066_unique_by_key",
+  "bug_type": "wrong variable",
+  "difficulty": "easy",
+  "source": "toolz",
+  "description": "unique(..., key=len) does not remove items that have the same key."
+}

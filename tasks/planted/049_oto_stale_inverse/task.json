@@ -1,0 +1,7 @@
+{
+  "id": "049_oto_stale_inverse",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "boltons",
+  "description": "After giving a key a new value, the old value is still in the .inv mapping."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "001_ordinal_teens",
+  "bug_type": "wrong condition",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "Some ordinals come out wrong: 1st is fine, but 12 is shown as '12nd' instead of '12th'."
+}

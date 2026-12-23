@@ -1,0 +1,7 @@
+{
+  "id": "071_partition_last_chunk",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "toolz",
+  "description": "partition_all loses items from the last chunk when the input is an iterator."
+}

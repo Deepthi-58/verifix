@@ -1,0 +1,7 @@
+{
+  "id": "052_subdict_drop",
+  "bug_type": "wrong operator",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "subdict(d, drop=['b']) still contains 'b'."
+}

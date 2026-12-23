@@ -1,0 +1,7 @@
+{
+  "id": "028_bucket_length_check",
+  "bug_type": "wrong condition",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "bucketize silently loses values when the list of keys is shorter than the data. It should raise ValueError."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "100_cache_clear_size",
+  "bug_type": "missing step",
+  "difficulty": "easy",
+  "source": "cachetools",
+  "description": "After clear(), currsize still shows the old size."
+}

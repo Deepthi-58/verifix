@@ -1,0 +1,7 @@
+{
+  "id": "039_clamp_swapped",
+  "bug_type": "wrong call",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "clamp() always returns the upper bound, or values outside the range."
+}

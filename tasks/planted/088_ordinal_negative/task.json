@@ -1,0 +1,7 @@
+{
+  "id": "088_ordinal_negative",
+  "bug_type": "missing step",
+  "difficulty": "medium",
+  "source": "inflection",
+  "description": "Negative numbers get the wrong ending: -2 should be '-2nd', not '-2th'."
+}

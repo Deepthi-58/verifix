@@ -1,0 +1,7 @@
+{
+  "id": "011_blank_first_line",
+  "bug_type": "wrong condition",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "iter_splitlines skips empty lines, for example the first line of '\\nhi\\n'."
+}

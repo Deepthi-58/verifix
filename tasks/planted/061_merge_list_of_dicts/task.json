@@ -1,0 +1,7 @@
+{
+  "id": "061_merge_list_of_dicts",
+  "bug_type": "wrong index",
+  "difficulty": "medium",
+  "source": "toolz",
+  "description": "merge_with(max, [d1, d2]) (a list of dicts) only uses the first dict."
+}

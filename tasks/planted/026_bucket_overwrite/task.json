@@ -1,0 +1,7 @@
+{
+  "id": "026_bucket_overwrite",
+  "bug_type": "wrong call",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "Each bucket returned by bucketize only contains the last value."
+}

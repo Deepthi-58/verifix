@@ -1,0 +1,7 @@
+{
+  "id": "050_oto_duplicate_value",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "boltons",
+  "description": "Two keys can end up with the same value in a OneToOne mapping. Setting an existing value for a new key should remove the old key."
+}

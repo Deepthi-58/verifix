@@ -1,0 +1,7 @@
+{
+  "id": "016_rstrip_middle",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "boltons",
+  "description": "rstrip_iter damages values in the middle of the list: [1, 0, 0, 2, 0] should become [1, 0, 0, 2] when stripping 0."
+}

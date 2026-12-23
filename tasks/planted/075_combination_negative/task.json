@@ -1,0 +1,7 @@
+{
+  "id": "075_combination_negative",
+  "bug_type": "wrong formula",
+  "difficulty": "medium",
+  "source": "more_itertools",
+  "description": "nth_combination with a negative index is off by one: -1 should be the last combination."
+}

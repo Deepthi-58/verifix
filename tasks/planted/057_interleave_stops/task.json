@@ -1,0 +1,7 @@
+{
+  "id": "057_interleave_stops",
+  "bug_type": "wrong branch",
+  "difficulty": "hard",
+  "source": "toolz",
+  "description": "interleave stops as soon as the shortest input runs out: ('ABCD', 'XY') should give AXBYCD, not AXBYC."
+}

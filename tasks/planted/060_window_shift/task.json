@@ -1,0 +1,7 @@
+{
+  "id": "060_window_shift",
+  "bug_type": "off-by-one",
+  "difficulty": "hard",
+  "source": "toolz",
+  "description": "sliding_window skips the first item: the first window of [1, 2, 3, 4] should be (1, 2)."
+}

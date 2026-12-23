@@ -1,0 +1,7 @@
+{
+  "id": "030_redundant_first",
+  "bug_type": "wrong index",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "redundant() crashes with an IndexError as soon as there is a duplicate, and its groups miss the first value."
+}

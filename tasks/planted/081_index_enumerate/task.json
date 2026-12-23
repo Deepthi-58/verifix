@@ -1,0 +1,7 @@
+{
+  "id": "081_index_enumerate",
+  "bug_type": "off-by-one",
+  "difficulty": "medium",
+  "source": "more_itertools",
+  "description": "iter_index gives positions that are too small when it is used on an iterator with start set."
+}

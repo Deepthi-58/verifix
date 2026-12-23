@@ -1,0 +1,182 @@
+"""The Phase 3 commands: tasks-check, eval, report, trace and sql."""
+
+import argparse
+import sqlite3
+import sys
+from collections import Counter
+from pathlib import Path
+
+from verifix.agent.loop import MAX_STEPS
+from verifix.evals import report, runner
+from verifix.evals.tasks import SUITES, check_tasks, load_tasks, matches, select_tasks
+from verifix.models.openai_compat import check_ollama, make_client
+from verifix.sandbox.runner import make_sandbox
+from verifix.tracing import store
+from verifix.tracing.trace import format_trace, read_trace
+
+DEFAULT_TEMPERATURE = 0.2  # above 0, so that different seeds give different attempts
+
+
+def _positive(text: str) -> int:
+    if not text.isdigit() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"'{text}' must be a whole number, 1 or more")
+    return int(text)
+
+
+def add_commands(sub, default_model: str, default_sandbox: str, sandbox_help: str) -> None:
+    c = sub.add_parser("tasks-check", help="check that every task is fair (no model needed)")
+    c.add_argument("--suite", choices=["all", *SUITES], default="all")
+    c.add_argument("--sandbox", choices=["docker", "local"], default="local",
+                   help="local (default, fast): these files come with VeriFix, no model wrote them")
+
+    e = sub.add_parser("eval", help="run many tasks, grade them with hidden tests, print a results table")
+    e.add_argument("--suite", choices=["all", *SUITES], default="all", help="which tasks (default: all)")
+    e.add_argument("--tasks", nargs="+", metavar="NAME", help="only these tasks (the start of the name is enough)")
+    e.add_argument("--limit", type=_positive, help="only this many tasks, spread evenly over the list")
+    e.add_argument("--seeds", type=_positive, default=1, help="how many times to run each task (default 1)")
+    e.add_argument("--model", default=default_model)
+    e.add_argument("--temperature", type=float, default=DEFAULT_TEMPERATURE,
+                   help=f"randomness of the model (default {DEFAULT_TEMPERATURE})")
+    e.add_argument("--max-steps", type=_positive, default=MAX_STEPS)
+    e.add_argument("--sandbox", choices=["docker", "local"], default=default_sandbox, help=sandbox_help)
+    e.add_argument("--workers", type=_positive, default=1,
+                   help="attempts at the same time (default 1; more needs more memory)")
+    e.add_argument("--price-in", type=float, default=0.0, help="USD per million input tokens (paid models)")
+    e.add_argument("--price-out", type=float, default=0.0, help="USD per million output tokens (paid models)")
+    e.add_argument("--name", help="a short name for this eval, e.g. baseline")
+    e.add_argument("--resume", nargs="?", const="", metavar="EVAL",
+                   help="continue a stopped eval (default: the newest one) with its original settings")
+
+    r = sub.add_parser("report", help="show results again, or compare evals")
+    r.add_argument("evals", nargs="*", help="eval names; give two or more to compare them (default: the newest)")
+
+    t = sub.add_parser("trace", help="read one attempt step by step")
+    t.add_argument("task", help="task name (the start is enough)")
+    t.add_argument("--seed", type=int, default=1)
+    t.add_argument("--eval", dest="run", help="eval name (default: the newest one with this task)")
+    t.add_argument("--full", action="store_true", help="do not shorten long texts")
+
+    q = sub.add_parser("sql", help="ask the trace database a question")
+    q.add_argument("query", nargs="?", help='for example "SELECT * FROM attempts"')
+    q.add_argument("--rebuild", action="store_true", help="make the database again from the trace files")
+
+
+def _find_run(name: str) -> Path:
+    """Find an eval by its full name or any part of it."""
+    runs = runner.all_runs()
+    exact = [d for d in runs if d.name == name]
+    matches = exact or [d for d in runs if name in d.name]
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
+        known = "\n  ".join(d.name for d in runs) or "(none yet)"
+        raise SystemExit(f"No eval called '{name}'. Your evals:\n  {known}")
+    raise SystemExit(f"'{name}' fits more than one eval:\n  " + "\n  ".join(d.name for d in matches))
+
+
+def _newest_run() -> Path:
+    runs = runner.all_runs()
+    if not runs:
+        raise SystemExit("There are no results yet. Start with: python -m verifix eval --limit 3")
+    return runs[-1]
+
+
+def tasks_check(args) -> int:
+    tasks = load_tasks(args.suite)
+    print(f"Checking {len(tasks)} tasks (about a minute or two)...")
+    bad = check_tasks(tasks, make_sandbox(args.sandbox))
+    for task_id, problems in bad.items():
+        print(f"  {task_id}: {'; '.join(problems)}")
+    counts = Counter(t.difficulty for t in tasks)
+    print(f"{len(tasks) - len(bad)} of {len(tasks)} tasks are fair "
+          f"({', '.join(f'{n} {d}' for d, n in sorted(counts.items()))}).")
+    return 1 if bad else 0
+
+
+def run(args) -> int:
+    tasks = load_tasks()
+    if args.resume is not None:
+        run_dir = _find_run(args.resume) if args.resume else _newest_run()
+        config = runner.load_config(run_dir)
+        if not runner.pending(config, runner.load_attempts(run_dir)):
+            print(f"Eval {run_dir.name} is already complete.")
+            report.print_report(run_dir)
+            return 0
+        check_ollama(config["model"])
+        sandbox = make_sandbox(config["sandbox"])
+    else:
+        chosen = select_tasks([t for t in tasks if args.suite in ("all", t.suite)], args.tasks, args.limit)
+        check_ollama(args.model)
+        make_client(args.model)  # a wrong model name or a missing API key stops here
+        sandbox = make_sandbox(args.sandbox)
+        run_dir = runner.create_run(
+            runner.RESULTS_DIR, runner.new_run_id(args.model, args.name), chosen, model=args.model,
+            seeds=args.seeds, temperature=args.temperature, sandbox=args.sandbox,
+            max_steps=args.max_steps, price_in=args.price_in, price_out=args.price_out)
+        config = runner.load_config(run_dir)
+
+    print(f"Eval {run_dir.name}: {len(config['tasks'])} tasks x {config['seeds']} seed(s), "
+          f"model {config['model']}, tests in {config['sandbox']}")
+    print("You can stop at any time with Ctrl+C. Finished attempts are saved.\n")
+    stopped = None
+    try:
+        runner.run_eval(run_dir, tasks, make_client, sandbox, workers=args.workers)
+    except KeyboardInterrupt:
+        stopped = "Stopped by you."
+    except runner.EvalStopped as e:
+        stopped = str(e)
+    report.write_files(run_dir)
+    report.print_report(run_dir)
+    if stopped:
+        print(f"\n{stopped}\nTo continue later: python -m verifix eval --resume {run_dir.name}")
+        return 2
+    left = len(runner.pending(config, runner.load_attempts(run_dir)))
+    if left:
+        print(f"\n{left} attempt(s) had an error. To try them again: "
+              f"python -m verifix eval --resume {run_dir.name}")
+    print(f"\nSaved in {run_dir}")
+    return 0
+
+
+def show_report(args) -> int:
+    if len(args.evals) > 1:
+        report.print_comparison([_find_run(name) for name in args.evals])
+    else:
+        report.print_report(_find_run(args.evals[0]) if args.evals else _newest_run())
+    return 0
+
+
+def show_trace(args) -> int:
+    runs = [_find_run(args.run)] if args.run else list(reversed(runner.all_runs()))
+    for run_dir in runs:
+        ids = runner.load_config(run_dir)["tasks"]
+        files = [path for i in ids if matches(i, args.task, ids)
+                 and (path := runner.trace_path(run_dir, i, args.seed)).exists()]
+        if files:
+            print(f"Trace file: {files[0]}\n")
+            print(format_trace(read_trace(files[0]), full=args.full))
+            return 0
+    raise SystemExit(f"No trace found for a task starting with '{args.task}' and seed {args.seed}.")
+
+
+def run_sql(args) -> int:
+    db = runner.RESULTS_DIR / "traces.db"
+    if args.rebuild:
+        db.unlink(missing_ok=True)
+        for run_dir in runner.all_runs():
+            store.save_run(db, run_dir.name, runner.load_config(run_dir))
+            for a in runner.load_attempts(run_dir):
+                store.save_attempt(db, run_dir.name, a, runner.trace_path(run_dir, a["task_id"], a["seed"]))
+        print(f"Rebuilt {db}")
+    if args.query:
+        try:
+            header, rows = store.query(db, args.query)
+        except sqlite3.Error as e:
+            raise SystemExit(f"SQL error: {e}")
+        print(report.text_table(header, rows))
+    elif not args.rebuild:
+        print(store.SCHEMA, file=sys.stdout)
+    return 0
+
+
+COMMANDS = {"tasks-check": tasks_check, "eval": run, "report": show_report, "trace": show_trace, "sql": run_sql}

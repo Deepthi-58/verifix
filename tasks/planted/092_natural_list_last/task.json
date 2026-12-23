@@ -1,0 +1,7 @@
+{
+  "id": "092_natural_list_last",
+  "bug_type": "wrong index",
+  "difficulty": "easy",
+  "source": "humanize",
+  "description": "natural_list repeats the last item: 'one, two, three and three'."
+}

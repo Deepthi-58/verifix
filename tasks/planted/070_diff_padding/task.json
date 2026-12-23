@@ -1,0 +1,7 @@
+{
+  "id": "070_diff_padding",
+  "bug_type": "wrong condition",
+  "difficulty": "medium",
+  "source": "toolz",
+  "description": "diff treats lists of different length the wrong way round: it pads when no default is given and stops early when there is one."
+}

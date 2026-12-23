@@ -1,0 +1,7 @@
+{
+  "id": "031_one_of_many",
+  "bug_type": "wrong condition",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "one() should return the default when more than one item is true, but it returns the first of them."
+}

@@ -14,8 +14,8 @@ What we built, in order, and why. Add an entry every time you finish a piece of 
 * Repo skeleton matching the plan (`verifix/agent`, `tools`, `models`, and empty folders for later phases).
 * `tasks/toy/`: 10 small Python files, each with one bug and a pytest test that fails.
 Bug types: off-by-one (01, 08, 10), wrong condition (02, 04, 05, 07), missing return (03, 06, 09).
-* `verifix/models/openai\\\_compat.py`: one client for Ollama (default, free) and OpenAI (optional).
-* `verifix/tools/basic.py`: `read\\\_file`, `write\\\_file`, `run\\\_tests`, all locked to a workspace folder.
+* `verifix/models/openai\\\\\\\_compat.py`: one client for Ollama (default, free) and OpenAI (optional).
+* `verifix/tools/basic.py`: `read\\\\\\\_file`, `write\\\\\\\_file`, `run\\\\\\\_tests`, all locked to a workspace folder.
 * `verifix/agent/loop.py`: the agent loop. 15-step limit, stops when tests pass, harness re-checks at the end.
 * `verifix/models/fake.py` + `tests/`: 29 unit tests that check the loop without any model.
 
@@ -70,7 +70,7 @@ Read the failure traces before changing anything. Some failures were the harness
 
 \*\*What was built\*\*
 
-\- New tools: `edit\_file` (change only the wrong lines), `search\_code`, `list\_files`, `finish` (harness re-runs the tests and refuses if they fail).
+\- New tools: `edit\\\_file` (change only the wrong lines), `search\\\_code`, `list\\\_files`, `finish` (harness re-runs the tests and refuses if they fail).
 
 \- `verifix/sandbox/runner.py` + `Dockerfile`: tests run in a fresh container with the project folder read-only, no network, 512 MB RAM, 1 CPU, 128 processes max, 60 s limit.
 
@@ -90,9 +90,9 @@ Read the failure traces before changing anything. Some failures were the harness
 
 \*\*Run 1 (Dec 17, qwen2.5-coder:7b, Docker): 5 of 10.\*\*
 
-\- Passed: 01, 03, 05, 08, 10. 01 and 10 failed in Phase 1 and now pass; 10 used `edit\_file`.
+\- Passed: 01, 03, 05, 08, 10. 01 and 10 failed in Phase 1 and now pass; 10 used `edit\\\_file`.
 
-\- 06: called `edit\_file(old\_text="1")` 6 times in a row; "1" was in 2 places, so it failed every time (step limit).
+\- 06: called `edit\\\_file(old\\\_text="1")` 6 times in a row; "1" was in 2 places, so it failed every time (step limit).
 
 \- 07: edited code without reading it, got "not found", gave up.
 
@@ -122,7 +122,7 @@ Read the failure traces before changing anything. Some failures were the harness
 
 \- 02 and 04 had the exact same token counts in runs 2 and 3. At temperature 0 the model usually repeats itself, so these are real failures, not bad luck.
 
-\- 08 shows PASS with stop reason `model\_stopped`: the fix was right but the model went quiet. The harness checks the files itself, so it still counts.
+\- 08 shows PASS with stop reason `model\\\_stopped`: the fix was right but the model went quiet. The harness checks the files itself, so it still counts.
 
 \- Scores across Phase 2: 5, 5, 8. One run is one sample; Phase 3 (run each task several times, save traces) is how to compare properly.
 
@@ -135,4 +135,36 @@ Read the failure traces before changing anything. Some failures were the harness
 \- Small models loop and give up easily. The harness has to notice and nudge.
 
 \- Running the model's code in a container means a bad fix can't touch my files or the internet.
+
+
+
+\## Phase 3: Tasks, evals, tracing (Dec 22-23, 2026)
+
+
+
+\*\*What was built.\*\* 110 tasks with hidden tests, `verifix eval` with several seeds and resume, JSONL traces, SQLite database.
+
+
+
+\*\*Baseline (qwen2.5-coder:7b on CPU, 30 tasks x 3 seeds, temperature 0.2)\*\*
+
+\- Real fix rate 18% (15 of 84), visible pass rate 19%. 6 attempts ended in an error and are not counted.
+
+\- Toy 78%, planted 11%. Easy 38%, medium 19%, hard 0%.
+
+\- Per seed: 14%, 17%, 24%. Median 264 s per attempt.
+
+
+
+\*\*What I saw in the traces\*\*
+
+\- qwen copies tool results back as its answer, or sends empty replies.
+
+\- It edits files it has not opened.
+
+\- Its edits break the indentation, and edit\_file still says "Edited".
+
+
+
+\*\*Ideas for Phase 5.\*\* Handle empty and copied replies; make edit\_file warn when an edit breaks the file.
 

@@ -1,0 +1,7 @@
+{
+  "id": "021_range_past_end",
+  "bug_type": "missing step",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "The last range of chunk_ranges goes past the end of the input: size 7 in chunks of 5 ends at 10 instead of 7."
+}

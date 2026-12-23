@@ -14,6 +14,9 @@ Phase 2 puts every test run inside a throwaway Docker container:
 
 Both sandboxes have the same method, run_tests(workspace) -> (passed, output),
 so the agent loop does not care which one it is given.
+
+Phase 3: run_tests can be given one test file (`target`), so the grader can run
+only the hidden tests.
 """
 
 import os
@@ -55,11 +58,15 @@ class LocalSandbox:
     def __init__(self, timeout: int = 60):
         self.timeout = timeout
 
-    def run_tests(self, workspace: Path) -> tuple[bool, str]:
+    def run_tests(self, workspace: Path, target: str | None = None) -> tuple[bool, str]:
+        only = [target] if target else []
+        # Without this, Python saves compiled .pyc files and may reuse an old one after a quick
+        # edit that keeps the file the same size (== 1 to == 0). The tests would then run old code.
+        env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
         try:
-            proc = subprocess.run([sys.executable, "-m", "pytest", *PYTEST_ARGS],
-                                  cwd=workspace, capture_output=True, text=True,
-                                  timeout=self.timeout)
+            proc = subprocess.run([sys.executable, "-m", "pytest", *PYTEST_ARGS, *only],
+                                  cwd=workspace, env=env, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=self.timeout)
         except subprocess.TimeoutExpired:
             return False, f"Tests timed out after {self.timeout} seconds."
         # pytest exit code 0 means every collected test passed.
@@ -79,7 +86,8 @@ class DockerSandbox:
         self.cpus = cpus
         self.pids = pids
 
-    def docker_command(self, workspace: Path, container_name: str) -> list[str]:
+    def docker_command(self, workspace: Path, container_name: str,
+                       target: str | None = None) -> list[str]:
         """The full `docker run` command. Kept separate so tests can check it."""
         # On Linux and macOS, run as your own user id so the container can read
         # the temp folder (which only you can open). Docker Desktop on Windows
@@ -103,14 +111,15 @@ class DockerSandbox:
             "--workdir", "/work",
             *user,
             self.image,
-            "python", "-m", "pytest", *PYTEST_ARGS,
+            "python", "-m", "pytest", *PYTEST_ARGS, *([target] if target else []),
         ]
 
-    def run_tests(self, workspace: Path) -> tuple[bool, str]:
+    def run_tests(self, workspace: Path, target: str | None = None) -> tuple[bool, str]:
         name = f"verifix-{uuid.uuid4().hex[:12]}"
         try:
-            proc = subprocess.run(self.docker_command(workspace, name),
-                                  capture_output=True, text=True, timeout=self.timeout)
+            proc = subprocess.run(self.docker_command(workspace, name, target),
+                                  capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=self.timeout)
         except subprocess.TimeoutExpired:
             # Stopping the docker client does not stop the container, so kill it.
             subprocess.run(["docker", "rm", "-f", name], capture_output=True)

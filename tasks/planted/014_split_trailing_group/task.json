@@ -1,0 +1,7 @@
+{
+  "id": "014_split_trailing_group",
+  "bug_type": "wrong condition",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "When a list ends with the separator, split_iter should yield a final empty group (like 'a-'.split('-')), but it is missing."
+}

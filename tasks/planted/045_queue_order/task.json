@@ -1,0 +1,7 @@
+{
+  "id": "045_queue_order",
+  "bug_type": "wrong sign",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "The queue hands out the lowest priority task first. The highest priority should come first."
+}

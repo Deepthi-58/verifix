@@ -1,0 +1,7 @@
+{
+  "id": "033_path_dots",
+  "bug_type": "wrong argument",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "get_path no longer understands dotted paths such as 'a.b.0'."
+}

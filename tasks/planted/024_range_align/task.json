@@ -1,0 +1,7 @@
+{
+  "id": "024_range_align",
+  "bug_type": "wrong formula",
+  "difficulty": "hard",
+  "source": "boltons",
+  "description": "With align=True, chunks after the first should start at multiples of the chunk size, but they start at the wrong places."
+}

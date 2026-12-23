@@ -1,0 +1,7 @@
+{
+  "id": "095_fraction_negative",
+  "bug_type": "missing step",
+  "difficulty": "medium",
+  "source": "humanize",
+  "description": "fractional(-1.3) shows two minus signs: '-1 -3/10'."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "027_partition_first_match",
+  "bug_type": "missing step",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "partition should put each value into exactly one list (the first predicate that matches), but values show up several times."
+}

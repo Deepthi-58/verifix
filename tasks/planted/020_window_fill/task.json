@@ -1,0 +1,7 @@
+{
+  "id": "020_window_fill",
+  "bug_type": "wrong argument",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "windowed_iter ignores the fill value I pass and pads with None."
+}

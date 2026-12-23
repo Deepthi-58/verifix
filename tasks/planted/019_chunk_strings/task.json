@@ -1,0 +1,7 @@
+{
+  "id": "019_chunk_strings",
+  "bug_type": "wrong branch",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "Chunking a string should give strings ('ab', 'cd'), not lists of letters."
+}

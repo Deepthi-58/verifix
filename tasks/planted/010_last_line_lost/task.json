@@ -1,0 +1,7 @@
+{
+  "id": "010_last_line_lost",
+  "bug_type": "missing step",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "iter_splitlines drops the last line when the text does not end with a newline."
+}

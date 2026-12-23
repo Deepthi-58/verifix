@@ -5,6 +5,14 @@
     python -m verifix toy                                  # all 10 toy tasks, tests in Docker
     python -m verifix toy --sandbox local                  # without Docker (Phase 1 behaviour)
     python -m verifix toy --model openai:gpt-4.1-mini      # optional paid model
+
+Phase 3:
+    python -m verifix tasks-check                          # prove that every task is fair
+    python -m verifix eval --suite toy --seeds 3           # every toy task 3 times, with traces
+    python -m verifix eval --resume                        # continue an eval that was stopped
+    python -m verifix report                               # show the last results table again
+    python -m verifix trace 02_is_even                     # read what happened, step by step
+    python -m verifix sql "SELECT ..."                     # ask the trace database a question
 """
 
 import argparse
@@ -12,6 +20,7 @@ import sys
 from pathlib import Path
 
 from verifix.agent.loop import MAX_STEPS, run_agent
+from verifix.evals import cli as eval_cli
 from verifix.models.openai_compat import make_client
 from verifix.sandbox.runner import SandboxError, make_sandbox
 
@@ -41,10 +50,14 @@ def main(argv=None):
 
     sub.add_parser("sandbox-check", help="check Docker works and build the sandbox image")
 
+    eval_cli.add_commands(sub, DEFAULT_MODEL, DEFAULT_SANDBOX, SANDBOX_HELP)
+
     args = p.parse_args(argv)
 
     if args.cmd == "sandbox-check":
         return sandbox_check()
+    if args.cmd in eval_cli.COMMANDS:
+        return eval_cli.COMMANDS[args.cmd](args)
 
     sandbox = make_sandbox(args.sandbox)
     model = make_client(args.model)
@@ -97,8 +110,14 @@ def sandbox_check() -> int:
     return 0
 
 
-if __name__ == "__main__":
+def cli():
+    # Models can write any character. Show "?" instead of crashing if the window cannot print one.
+    sys.stdout.reconfigure(errors="replace")
     try:
         sys.exit(main())
     except SandboxError as e:
         sys.exit(f"Sandbox problem: {e}")
+
+
+if __name__ == "__main__":
+    cli()

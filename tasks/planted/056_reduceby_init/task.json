@@ -1,0 +1,7 @@
+{
+  "id": "056_reduceby_init",
+  "bug_type": "wrong condition",
+  "difficulty": "hard",
+  "source": "toolz",
+  "description": "With a start value, reduceby ignores the first item of every group."
+}

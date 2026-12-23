@@ -1,0 +1,4 @@
+task_id,seed,suite,difficulty,bug_type,visible_passed,hidden_passed,fixed,stop_reason,steps,input_tokens,output_tokens,max_prompt_tokens,cost_usd,seconds,false_finishes
+01_sum_range,1,toy,easy,off-by-one,True,True,True,tests_passed,4,4265,247,1282,0.0,156.4,0
+027_partition_first_match,1,planted,medium,missing step,False,False,False,model_stopped,8,18083,880,3268,0.0,374.6,0
+064_get_in_no_default,1,planted,easy,wrong condition,False,False,False,model_stopped,5,7482,1311,2310,0.0,372.0,0

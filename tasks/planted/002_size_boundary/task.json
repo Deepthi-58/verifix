@@ -1,0 +1,7 @@
+{
+  "id": "002_size_boundary",
+  "bug_type": "off-by-one",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "A file of exactly 1024 bytes is shown as '1024B'. It should be '1K'."
+}

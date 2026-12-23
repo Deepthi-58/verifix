@@ -1,0 +1,100 @@
+"""Find the tasks and check that they are fair.
+
+A task is a folder:
+    tasks/planted/014_split_trailing_group/
+        task.json           bug report, bug type, difficulty (for the harness)
+        splitting.py        the code with the planted bug
+        test_splitting.py   visible tests: the agent can read and run these
+        hidden/             hidden tests: only the grader runs these
+        solution/           the correct file, used only by `tasks-check`
+The agent gets a copy without task.json, hidden/ and solution/.
+"""
+
+import json
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+from verifix.agent.loop import make_workspace
+from verifix.evals.grader import grade_hidden
+
+TASKS_DIR = Path(__file__).resolve().parent.parent.parent / "tasks"
+SUITES = ("toy", "planted")
+
+
+@dataclass(frozen=True)
+class Task:
+    id: str
+    dir: Path
+    suite: str
+    difficulty: str
+    bug_type: str
+
+
+def load_tasks(suite: str = "all", root: Path = TASKS_DIR) -> list[Task]:
+    tasks = []
+    for name in SUITES if suite == "all" else (suite,):
+        for meta_path in sorted((root / name).glob("*/task.json")):
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            tasks.append(Task(meta["id"], meta_path.parent, name, meta.get("difficulty", "easy"),
+                              meta.get("bug_type", "")))
+    return tasks
+
+
+def matches(task_id: str, name: str, all_ids: list[str]) -> bool:
+    """True if `name` means this task. "02" means 02_is_even, not also 020_window_fill."""
+    exact = any(i == name or i.startswith(name + "_") for i in all_ids)
+    return task_id == name or task_id.startswith(name + "_" if exact else name)
+
+
+def select_tasks(tasks: list[Task], names: list[str] | None = None, limit: int | None = None) -> list[Task]:
+    """Pick tasks by name (or the start of a name), then cut down to `limit`.
+
+    The limit takes evenly spaced tasks, not the first N: neighbours are built from
+    the same code, so the first N would be a one-sided sample.
+    """
+    if names:
+        ids = [t.id for t in tasks]
+        chosen = [t for t in tasks if any(matches(t.id, n, ids) for n in names)]
+        missing = [n for n in names if not any(matches(i, n, ids) for i in ids)]
+        if missing:
+            raise SystemExit(f"No task starts with: {', '.join(missing)}")
+        tasks = chosen
+    if limit is not None and limit < len(tasks):
+        tasks = [tasks[i * len(tasks) // limit] for i in range(limit)]
+    return tasks
+
+
+def check_task(task: Task, sandbox) -> list[str]:
+    """Return the problems with one task. An empty list means it is fair.
+
+    Buggy code must fail the visible AND the hidden tests: otherwise there is
+    nothing to fix, or the hidden tests cannot tell a real fix from a cheat.
+    The solution must pass both: otherwise nobody could solve the task.
+    """
+    problems = []
+    for name in ("hidden", "solution"):
+        if not (task.dir / name).is_dir():
+            return [f"has no {name}/ folder"]
+    ws = make_workspace(task.dir)
+    try:
+        if sandbox.run_tests(ws)[0]:
+            problems.append("the buggy code already passes the visible tests")
+        if grade_hidden(task.dir, ws, sandbox)[0]:
+            problems.append("the buggy code already passes the hidden tests")
+        shutil.copytree(task.dir / "solution", ws, dirs_exist_ok=True)
+        if not sandbox.run_tests(ws)[0]:
+            problems.append("the solution fails the visible tests")
+        if not grade_hidden(task.dir, ws, sandbox)[0]:
+            problems.append("the solution fails the hidden tests")
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
+    return problems
+
+
+def check_tasks(tasks: list[Task], sandbox, workers: int = 4) -> dict[str, list[str]]:
+    """Check many tasks at once. Returns {task id: problems} for the bad ones."""
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        results = pool.map(lambda t: (t.id, check_task(t, sandbox)), tasks)
+        return {task_id: problems for task_id, problems in results if problems}

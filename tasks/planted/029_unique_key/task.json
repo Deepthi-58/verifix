@@ -1,0 +1,7 @@
+{
+  "id": "029_unique_key",
+  "bug_type": "wrong variable",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "unique_iter does not remove duplicates when a key function is given."
+}

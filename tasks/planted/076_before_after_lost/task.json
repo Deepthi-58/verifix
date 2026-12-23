@@ -1,0 +1,7 @@
+{
+  "id": "076_before_after_lost",
+  "bug_type": "wrong condition",
+  "difficulty": "hard",
+  "source": "more_itertools",
+  "description": "before_and_after repeats items: the second iterator should start where the first one stopped, not at the beginning."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "008_repeated_number",
+  "bug_type": "wrong condition",
+  "difficulty": "hard",
+  "source": "boltons",
+  "description": "format_int_list breaks a range in two when a number is repeated: [4, 5, 5, 6] should give '4-6'."
+}

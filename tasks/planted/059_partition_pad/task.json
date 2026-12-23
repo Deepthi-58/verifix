@@ -1,0 +1,7 @@
+{
+  "id": "059_partition_pad",
+  "bug_type": "wrong condition",
+  "difficulty": "easy",
+  "source": "toolz",
+  "description": "partition pads when I do not ask for it, and drops the last items when I do pass pad."
+}

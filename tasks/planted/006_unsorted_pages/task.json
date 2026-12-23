@@ -1,0 +1,7 @@
+{
+  "id": "006_unsorted_pages",
+  "bug_type": "missing step",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "parse_int_list should return the numbers in order, but '9,2-3' comes back as [9, 2, 3]."
+}

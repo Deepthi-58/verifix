@@ -1,0 +1,7 @@
+{
+  "id": "035_path_list_index",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "boltons",
+  "description": "Paths written as strings cannot look inside lists: get_path(data, 'a.b.0') fails even though the list has an item 0."
+}

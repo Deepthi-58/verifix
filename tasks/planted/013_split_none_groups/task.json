@@ -1,0 +1,7 @@
+{
+  "id": "013_split_none_groups",
+  "bug_type": "wrong condition",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "With the default separator, split_iter should treat several None values in a row as one separator, and never lose items."
+}

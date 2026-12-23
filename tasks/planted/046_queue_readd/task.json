@@ -1,0 +1,7 @@
+{
+  "id": "046_queue_readd",
+  "bug_type": "missing step",
+  "difficulty": "hard",
+  "source": "boltons",
+  "description": "Adding a task again with a new priority should change its priority, but the old priority is kept."
+}

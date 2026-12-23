@@ -18,13 +18,14 @@ from .base import ModelResponse, ToolCall
 
 class OpenAICompatClient:
     def __init__(self, model: str, base_url: str, api_key: str | None = None,
-                 temperature: float = 0.0, timeout: float = 300.0):
+                 temperature: float = 0.0, timeout: float = 300.0, seed: int | None = None):
         self.model = model
         self.name = model
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.temperature = temperature
         self.timeout = timeout
+        self.seed = seed  # Phase 3: same seed = same random choices; a new seed = a new try
 
     def chat(self, messages: list[dict], tools: list[dict]) -> ModelResponse:
         body = {
@@ -33,6 +34,8 @@ class OpenAICompatClient:
             "tools": tools,  # JSON schemas describing each tool
             "temperature": self.temperature,
         }
+        if self.seed is not None:
+            body["seed"] = self.seed
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
@@ -215,16 +218,37 @@ def parse_text_tool_calls(text: str, known_tools: set[str]) -> list[ToolCall]:
     return calls
 
 
-def make_client(spec: str) -> OpenAICompatClient:
+def make_client(spec: str, temperature: float = 0.0, seed: int | None = None) -> OpenAICompatClient:
     """Build a client from a short spec like 'ollama:qwen2.5-coder:7b' or 'openai:gpt-4.1-mini'."""
     provider, _, model = spec.partition(":")
     if provider == "ollama":
         base = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434/v1")
-        return OpenAICompatClient(model=model, base_url=base)
+        return OpenAICompatClient(model=model, base_url=base, temperature=temperature, seed=seed)
     if provider == "openai":
         key = os.environ.get("OPENAI_API_KEY")
         if not key:
             raise SystemExit("Set OPENAI_API_KEY to use an OpenAI model.")
         base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
-        return OpenAICompatClient(model=model, base_url=base, api_key=key)
+        return OpenAICompatClient(model=model, base_url=base, api_key=key,
+                                  temperature=temperature, seed=seed)
     raise SystemExit(f"Unknown provider '{provider}'. Use ollama:<model> or openai:<model>.")
+
+
+def check_ollama(spec: str) -> None:
+    """Stop early with a clear message if Ollama is not running or the model is missing.
+
+    An eval can run for hours, so it is better to find this out in the first second.
+    """
+    provider, _, model = spec.partition(":")
+    if provider != "ollama":
+        return
+    base = make_client(spec).base_url
+    try:
+        with urllib.request.urlopen(f"{base}/models", timeout=10) as resp:
+            names = [m["id"] for m in json.loads(resp.read()).get("data") or []]
+    except OSError:
+        raise SystemExit("Ollama is not answering. Open Ollama from the Start menu (or run "
+                         "'ollama serve' in another window), then try again.")
+    if model not in names and f"{model}:latest" not in names:
+        raise SystemExit(f"Ollama does not have the model '{model}'. Run: ollama pull {model}\n"
+                         f"Models you have: {', '.join(names) or 'none'}")

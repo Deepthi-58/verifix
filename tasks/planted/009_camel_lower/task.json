@@ -1,0 +1,7 @@
+{
+  "id": "009_camel_lower",
+  "bug_type": "missing step",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "camel2under('BasicParseTest') keeps the capital letters. The result should be all lowercase."
+}

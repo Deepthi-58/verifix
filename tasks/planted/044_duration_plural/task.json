@@ -1,0 +1,7 @@
+{
+  "id": "044_duration_plural",
+  "bug_type": "wrong condition",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "decimal_relative_time says '5.0 minute'. Units other than exactly 1 should be plural."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "036_path_wrong_level",
+  "bug_type": "wrong variable",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "get_path only works for the first level. Deeper paths fail or give the wrong value."
+}

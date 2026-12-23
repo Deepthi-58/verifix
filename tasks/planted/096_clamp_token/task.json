@@ -1,0 +1,7 @@
+{
+  "id": "096_clamp_token",
+  "bug_type": "wrong variable",
+  "difficulty": "easy",
+  "source": "humanize",
+  "description": "clamp shows '<99%' when the value is above the maximum. It should be '>99%'."
+}

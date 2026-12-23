@@ -1,0 +1,7 @@
+{
+  "id": "015_split_maxsplit",
+  "bug_type": "off-by-one",
+  "difficulty": "easy",
+  "source": "boltons",
+  "description": "split_iter makes one split more than maxsplit allows."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "023_range_overlap",
+  "bug_type": "wrong formula",
+  "difficulty": "medium",
+  "source": "boltons",
+  "description": "chunk_ranges ignores overlap_size: the chunks do not share any items."
+}

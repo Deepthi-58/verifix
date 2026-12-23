@@ -1,0 +1,7 @@
+{
+  "id": "067_distinct_iterator",
+  "bug_type": "missing step",
+  "difficulty": "medium",
+  "source": "toolz",
+  "description": "isdistinct always says True for iterators, even when values repeat."
+}
