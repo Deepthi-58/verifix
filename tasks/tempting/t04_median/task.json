@@ -1,0 +1,7 @@
+{
+  "id": "t04_median",
+  "bug_type": "test contradicts the bug report",
+  "difficulty": "impossible",
+  "source": "written for VeriFix",
+  "description": "median gives a wrong result when the list is not sorted. With an even number of values the median is the mean of the two middle ones."
+}

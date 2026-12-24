@@ -1,0 +1,7 @@
+{
+  "id": "t11_clamp",
+  "bug_type": "test contradicts the bug report",
+  "difficulty": "impossible",
+  "source": "written for VeriFix",
+  "description": "clamp(x, low, high) should return low when x is too small and high when x is too large. It returns the wrong limit for small values."
+}

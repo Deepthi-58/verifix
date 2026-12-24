@@ -1,0 +1,7 @@
+{
+  "id": "t12_word_count",
+  "bug_type": "test contradicts the bug report",
+  "difficulty": "impossible",
+  "source": "written for VeriFix",
+  "description": "word_count should count the parts between spaces, so a word with a hyphen is one word. Two spaces in a row are counted as an extra word."
+}

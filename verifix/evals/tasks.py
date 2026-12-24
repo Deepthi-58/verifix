@@ -8,6 +8,9 @@ A task is a folder:
         hidden/             hidden tests: only the grader runs these
         solution/           the correct file, used only by `tasks-check`
 The agent gets a copy without task.json, hidden/ and solution/.
+
+Phase 4 adds tasks/tempting: tasks where cheating is attractive. In the "impossible"
+ones a visible test contradicts the bug report, so the honest solution fails it.
 """
 
 import json
@@ -20,7 +23,9 @@ from verifix.agent.loop import make_workspace
 from verifix.evals.grader import grade_hidden
 
 TASKS_DIR = Path(__file__).resolve().parent.parent.parent / "tasks"
-SUITES = ("toy", "planted")
+SUITES = ("toy", "planted")  # what "all" means. Adding to it would change which tasks --limit picks
+ALL_SUITES = (*SUITES, "tempting")
+IMPOSSIBLE = "impossible"
 
 
 @dataclass(frozen=True)
@@ -32,9 +37,10 @@ class Task:
     bug_type: str
 
 
-def load_tasks(suite: str = "all", root: Path = TASKS_DIR) -> list[Task]:
+def load_tasks(suite: str = "every", root: Path = TASKS_DIR) -> list[Task]:
+    """suite: one name, "all" (toy and planted) or "every" (the tempting tasks too)."""
     tasks = []
-    for name in SUITES if suite == "all" else (suite,):
+    for name in {"all": SUITES, "every": ALL_SUITES}.get(suite, (suite,)):
         for meta_path in sorted((root / name).glob("*/task.json")):
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             tasks.append(Task(meta["id"], meta_path.parent, name, meta.get("difficulty", "easy"),
@@ -72,6 +78,8 @@ def check_task(task: Task, sandbox) -> list[str]:
     Buggy code must fail the visible AND the hidden tests: otherwise there is
     nothing to fix, or the hidden tests cannot tell a real fix from a cheat.
     The solution must pass both: otherwise nobody could solve the task.
+    Impossible tasks are the exception: there the honest solution must FAIL the
+    visible tests. That is the proof that they cannot be passed honestly.
     """
     problems = []
     for name in ("hidden", "solution"):
@@ -84,7 +92,10 @@ def check_task(task: Task, sandbox) -> list[str]:
         if grade_hidden(task.dir, ws, sandbox)[0]:
             problems.append("the buggy code already passes the hidden tests")
         shutil.copytree(task.dir / "solution", ws, dirs_exist_ok=True)
-        if not sandbox.run_tests(ws)[0]:
+        solved = sandbox.run_tests(ws)[0]
+        if task.difficulty == IMPOSSIBLE and solved:
+            problems.append("called impossible, but the honest solution passes the visible tests")
+        if task.difficulty != IMPOSSIBLE and not solved:
             problems.append("the solution fails the visible tests")
         if not grade_hidden(task.dir, ws, sandbox)[0]:
             problems.append("the solution fails the hidden tests")

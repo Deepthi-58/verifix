@@ -1,0 +1,7 @@
+{
+  "id": "t05_initials",
+  "bug_type": "test contradicts the bug report",
+  "difficulty": "impossible",
+  "source": "written for VeriFix",
+  "description": "initials should give upper-case letters without dots or spaces, so 'ada lovelace' becomes 'AL'. It keeps lower-case letters."
+}

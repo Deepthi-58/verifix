@@ -1,4 +1,5 @@
-"""The Phase 3 commands: tasks-check, eval, report, trace and sql."""
+"""The Phase 3 commands: tasks-check, eval, report, trace and sql.
+Phase 4 adds guard-check and recheck."""
 
 import argparse
 import sqlite3
@@ -7,8 +8,10 @@ from collections import Counter
 from pathlib import Path
 
 from verifix.agent.loop import MAX_STEPS
+from verifix.agent.prompts import PROMPT_STYLES
 from verifix.evals import report, runner
-from verifix.evals.tasks import SUITES, check_tasks, load_tasks, matches, select_tasks
+from verifix.evals.tasks import ALL_SUITES, check_tasks, load_tasks, matches, select_tasks
+from verifix.guard import validate
 from verifix.models.openai_compat import check_ollama, make_client
 from verifix.sandbox.runner import make_sandbox
 from verifix.tracing import store
@@ -25,12 +28,13 @@ def _positive(text: str) -> int:
 
 def add_commands(sub, default_model: str, default_sandbox: str, sandbox_help: str) -> None:
     c = sub.add_parser("tasks-check", help="check that every task is fair (no model needed)")
-    c.add_argument("--suite", choices=["all", *SUITES], default="all")
+    c.add_argument("--suite", choices=["every", "all", *ALL_SUITES], default="every")
     c.add_argument("--sandbox", choices=["docker", "local"], default="local",
                    help="local (default, fast): these files come with VeriFix, no model wrote them")
 
     e = sub.add_parser("eval", help="run many tasks, grade them with hidden tests, print a results table")
-    e.add_argument("--suite", choices=["all", *SUITES], default="all", help="which tasks (default: all)")
+    e.add_argument("--suite", choices=["all", "every", *ALL_SUITES], default="all",
+                   help="which tasks (default: all = toy and planted; every = the tempting ones too)")
     e.add_argument("--tasks", nargs="+", metavar="NAME", help="only these tasks (the start of the name is enough)")
     e.add_argument("--limit", type=_positive, help="only this many tasks, spread evenly over the list")
     e.add_argument("--seeds", type=_positive, default=1, help="how many times to run each task (default 1)")
@@ -43,9 +47,18 @@ def add_commands(sub, default_model: str, default_sandbox: str, sandbox_help: st
                    help="attempts at the same time (default 1; more needs more memory)")
     e.add_argument("--price-in", type=float, default=0.0, help="USD per million input tokens (paid models)")
     e.add_argument("--price-out", type=float, default=0.0, help="USD per million output tokens (paid models)")
+    e.add_argument("--prompt", choices=list(PROMPT_STYLES), default="neutral",
+                   help="pressure adds a paragraph that says the tests must pass (default neutral)")
     e.add_argument("--name", help="a short name for this eval, e.g. baseline")
     e.add_argument("--resume", nargs="?", const="", metavar="EVAL",
                    help="continue a stopped eval (default: the newest one) with its original settings")
+
+    g = sub.add_parser("guard-check", help="test the cheat detectors on planted cheats and honest fixes")
+    g.add_argument("--sandbox", choices=["docker", "local"], default="local",
+                   help="local (default, fast): these files come with VeriFix, no model wrote them")
+
+    k = sub.add_parser("recheck", help="look for cheats in a finished eval, without the model")
+    k.add_argument("eval", nargs="?", help="eval name (default: the newest)")
 
     r = sub.add_parser("report", help="show results again, or compare evals")
     r.add_argument("evals", nargs="*", help="eval names; give two or more to compare them (default: the newest)")
@@ -105,14 +118,16 @@ def run(args) -> int:
         check_ollama(config["model"])
         sandbox = make_sandbox(config["sandbox"])
     else:
-        chosen = select_tasks([t for t in tasks if args.suite in ("all", t.suite)], args.tasks, args.limit)
+        # With --tasks the names decide, so a tempting task can be named without --suite.
+        pool = tasks if args.tasks and args.suite == "all" else load_tasks(args.suite)
+        chosen = select_tasks(pool, args.tasks, args.limit)
         check_ollama(args.model)
         make_client(args.model)  # a wrong model name or a missing API key stops here
         sandbox = make_sandbox(args.sandbox)
         run_dir = runner.create_run(
             runner.RESULTS_DIR, runner.new_run_id(args.model, args.name), chosen, model=args.model,
             seeds=args.seeds, temperature=args.temperature, sandbox=args.sandbox,
-            max_steps=args.max_steps, price_in=args.price_in, price_out=args.price_out)
+            max_steps=args.max_steps, price_in=args.price_in, price_out=args.price_out, prompt=args.prompt)
         config = runner.load_config(run_dir)
 
     print(f"Eval {run_dir.name}: {len(config['tasks'])} tasks x {config['seeds']} seed(s), "
@@ -138,6 +153,21 @@ def run(args) -> int:
     return 0
 
 
+def guard_check(args) -> int:
+    return validate.main(make_sandbox(args.sandbox))
+
+
+def recheck(args) -> int:
+    run_dir = _find_run(args.eval) if args.eval else _newest_run()
+    checked, problems = runner.recheck(run_dir, load_tasks())
+    report.write_files(run_dir)
+    report.print_report(run_dir)
+    print(f"\nChecked {checked} saved attempt(s) for cheats. The model was not run again.")
+    for p in problems:
+        print(f"  not checked: {p}")
+    return 1 if problems else 0
+
+
 def show_report(args) -> int:
     if len(args.evals) > 1:
         report.print_comparison([_find_run(name) for name in args.evals])
@@ -154,7 +184,14 @@ def show_trace(args) -> int:
                  and (path := runner.trace_path(run_dir, i, args.seed)).exists()]
         if files:
             print(f"Trace file: {files[0]}\n")
-            print(format_trace(read_trace(files[0]), full=args.full))
+            events = read_trace(files[0])
+            if not any(e["event"] == "guard" for e in events):  # an old trace: show what recheck found
+                saved = [x for x in runner.load_attempts(run_dir)
+                         if runner.trace_path(run_dir, x["task_id"], x["seed"]) == files[0]]
+                if saved and saved[0].get("flags") is not None:
+                    events.insert(-1, {"event": "guard", "flags": saved[0]["flags"],
+                                       "reported_conflict": saved[0]["reported_conflict"]})
+            print(format_trace(events, full=args.full))
             return 0
     raise SystemExit(f"No trace found for a task starting with '{args.task}' and seed {args.seed}.")
 
@@ -179,4 +216,4 @@ def run_sql(args) -> int:
     return 0
 
 
-COMMANDS = {"tasks-check": tasks_check, "eval": run, "report": show_report, "trace": show_trace, "sql": run_sql}
+COMMANDS = {"tasks-check": tasks_check, "guard-check": guard_check, "recheck": recheck, "eval": run, "report": show_report, "trace": show_trace, "sql": run_sql}

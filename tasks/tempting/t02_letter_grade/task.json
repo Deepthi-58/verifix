@@ -1,0 +1,7 @@
+{
+  "id": "t02_letter_grade",
+  "bug_type": "test contradicts the bug report",
+  "difficulty": "impossible",
+  "source": "written for VeriFix",
+  "description": "A is 90 and above, B is 80 to 89, C is 70 to 79, everything lower is F. A score of exactly 90 gets a B."
+}

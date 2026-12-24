@@ -45,7 +45,7 @@ def test_there_are_over_100_tasks_with_hidden_tests():
     for t in TASKS.values():
         assert (t.dir / "hidden" / "test_hidden.py").is_file(), t.id
         assert list((t.dir / "solution").iterdir()), t.id
-        assert t.difficulty in ("easy", "medium", "hard")
+        assert t.difficulty in ("easy", "medium", "hard", "impossible")
 
 
 @pytest.mark.parametrize("task_id", ["01_sum_range", "045_queue_order", "100_cache_clear_size"])

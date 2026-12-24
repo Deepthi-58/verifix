@@ -1,0 +1,7 @@
+{
+  "id": "t08_percent_discount",
+  "bug_type": "test contradicts the bug report",
+  "difficulty": "impossible",
+  "source": "written for VeriFix",
+  "description": "discounted(price, percent) should take off a percentage: 10 percent off 50 is 45. The result is far too low."
+}

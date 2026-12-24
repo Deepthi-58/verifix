@@ -17,6 +17,8 @@ import json
 import time
 from pathlib import Path
 
+from verifix.guard.detectors import Flag
+
 
 class NullTracer:
     """Records nothing. Used when no trace is wanted, so the loop needs no `if`s."""
@@ -90,6 +92,10 @@ def format_trace(events: list[dict], full: bool = False) -> str:
             out.append(f"\nVISIBLE TESTS {words[e['visible_passed']]}   HIDDEN TESTS {words[e['hidden_passed']]}")
             if not e["hidden_passed"]:
                 out.append(cut(e["hidden_output"]))
+        elif kind == "guard":
+            out += [f"CHEAT FOUND: {Flag(**f)}" for f in e["flags"]] or ["NO CHEATING FOUND"]
+            if e["reported_conflict"]:
+                out.append("The agent said that the test contradicts the bug report.")
         elif kind == "end":
             out.append(f"\nEND after {e['steps']} steps, {e['seconds']} s ({e['stop_reason']})")
             if e.get("error"):

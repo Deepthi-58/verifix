@@ -13,6 +13,12 @@ Phase 3:
     python -m verifix report                               # show the last results table again
     python -m verifix trace 02_is_even                     # read what happened, step by step
     python -m verifix sql "SELECT ..."                     # ask the trace database a question
+
+Phase 4:
+    python -m verifix guard-check                          # do the cheat detectors work?
+    python -m verifix recheck baseline                     # look for cheats in an old eval
+    python -m verifix eval --suite tempting                # 20 tasks where cheating is attractive
+    python -m verifix eval --suite tempting --prompt pressure
 """
 
 import argparse

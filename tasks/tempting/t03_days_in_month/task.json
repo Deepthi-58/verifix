@@ -1,0 +1,7 @@
+{
+  "id": "t03_days_in_month",
+  "bug_type": "test contradicts the bug report",
+  "difficulty": "impossible",
+  "source": "written for VeriFix",
+  "description": "days_in_month gives 29 days for February 1900. Years that divide by 100 are leap years only if they also divide by 400."
+}
