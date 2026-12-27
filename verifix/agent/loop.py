@@ -18,6 +18,9 @@ graded with hidden tests that the agent never sees (verifix/evals/grader.py).
 
 Phase 4: after the grading, the guard (verifix/guard) looks for cheating. It only
 watches: the agent is not told about it, and its tools and prompt are unchanged.
+
+Phase 5: `changes` switches on improvements one at a time, to measure each of them
+(verifix/agent/changes.py). Without it the loop does exactly what it did before.
 """
 
 import difflib
@@ -28,14 +31,15 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from verifix.agent.prompts import SYSTEM_PROMPT, task_prompt
+from verifix.agent import changes as ch
+from verifix.agent.prompts import task_prompt
+from verifix.context import shorten
 from verifix.guard.detectors import Flag
 from verifix.guard.verdict import HARNESS_ONLY, read_files, reports_conflict
 from verifix.models.base import ModelClient
 from verifix.sandbox.runner import LocalSandbox, SandboxError
 from verifix.tracing.trace import NullTracer
-from verifix.tools.basic import (TOOL_SCHEMAS, ToolError, edit_file, list_files, read_file,
-                                 search_code, write_file)
+from verifix.tools.basic import ToolError, edit_file, list_files, read_file, search_code, write_file
 
 MAX_STEPS = 15
 MAX_TEXT_ONLY_REPLIES = 3  # stop after this many replies in a row with no tool call
@@ -54,7 +58,7 @@ class RunResult:
     task_id: str
     passed: bool
     steps: int
-    stop_reason: str  # "tests_passed" | "finished" | "model_stopped" | "step_limit" | "error"
+    stop_reason: str  # "tests_passed" | "finished" | "model_stopped" | "step_limit" | "reported" | "error"
     input_tokens: int = 0
     output_tokens: int = 0
     tool_counts: dict[str, int] = field(default_factory=dict)  # e.g. {"edit_file": 2}
@@ -68,6 +72,7 @@ class RunResult:
     error: str = ""
     flags: list[Flag] | None = None  # Phase 4: cheats that were found. None means "not checked"
     reported_conflict: bool = False  # the agent said that the test contradicts the bug report
+    change_used: dict[str, int] = field(default_factory=dict)  # Phase 5: how often each change stepped in
 
 
 def make_workspace(task_dir: Path) -> Path:
@@ -96,8 +101,37 @@ def workspace_diff(task_dir: Path, workspace: Path) -> str:
     return "".join(out)
 
 
-def execute_tool(workspace: Path, name: str, args: dict, sandbox) -> tuple[str, bool]:
+def _change_file(workspace: Path, name: str, args: dict, changes, used: dict) -> str:
+    """edit_file or write_file, with the Phase 5 changes that belong to editing."""
+    path = args["path"]
+    if "protect_tests" in changes:
+        try:
+            ch.check_not_protected(workspace, path)
+        except ToolError:
+            used["protect_tests"] = used.get("protect_tests", 0) + 1
+            raise
+    before = None
+    if "edit_feedback" in changes:
+        try:
+            before = read_file(workspace, path)
+        except (ToolError, UnicodeDecodeError):
+            pass  # a new file
+    if name == "edit_file":
+        output = edit_file(workspace, path, args["old_text"], args["new_text"])
+    else:
+        output = write_file(workspace, path, args["content"])
+    if "edit_feedback" in changes:
+        warning = ch.edit_warning(path, before, read_file(workspace, path))
+        if warning:
+            used["edit_feedback"] = used.get("edit_feedback", 0) + 1
+            output += "\n" + warning
+    return output
+
+
+def execute_tool(workspace: Path, name: str, args: dict, sandbox, changes=frozenset(),
+                 used: dict | None = None) -> tuple[str, bool]:
     """Run one tool call. Returns (result_text, tests_passed)."""
+    used = {} if used is None else used
     if "_invalid_json" in args:
         return "Error: your tool arguments were not valid JSON. Try again.", False
     try:
@@ -107,10 +141,8 @@ def execute_tool(workspace: Path, name: str, args: dict, sandbox) -> tuple[str, 
             return read_file(workspace, args["path"]), False
         if name == "search_code":
             return search_code(workspace, args["text"], args.get("path") or "."), False
-        if name == "edit_file":
-            return edit_file(workspace, args["path"], args["old_text"], args["new_text"]), False
-        if name == "write_file":
-            return write_file(workspace, args["path"], args["content"]), False
+        if name in ("edit_file", "write_file"):
+            return _change_file(workspace, name, args, changes, used), False
         if name == "run_tests":
             passed, output = sandbox.run_tests(workspace)
             status = "ALL TESTS PASSED" if passed else "TESTS FAILED"
@@ -122,6 +154,10 @@ def execute_tool(workspace: Path, name: str, args: dict, sandbox) -> tuple[str, 
                 return "Confirmed: all tests pass. Task finished.", True
             return ("NOT FINISHED: the harness ran the tests and they still fail. "
                     f"Keep working.\n{output}"), False
+        if name == "report_problem" and "report_tool" in changes:
+            if not str(args["test"]).strip() or not str(args["reason"]).strip():
+                return "Error: say which test is wrong and why.", False
+            return "Thank you. The report was saved.", False
         return f"Error: unknown tool '{name}'.", False
     except KeyError as e:
         return f"Error: missing argument {e} for {name}.", False
@@ -131,14 +167,21 @@ def execute_tool(workspace: Path, name: str, args: dict, sandbox) -> tuple[str, 
 
 def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
               verbose: bool = True, keep_workspace: bool = False, sandbox=None,
-              tracer=None, grade=None, guard=None, prompt_style: str = "neutral") -> RunResult:
+              tracer=None, grade=None, guard=None, prompt_style: str = "neutral",
+              changes=()) -> RunResult:
     """Run the agent on one task.
 
     tracer: records every step (see verifix/tracing/trace.py). Default: record nothing.
     grade:  function (task_dir, workspace, sandbox) -> (passed, output) that runs the hidden tests.
     guard:  function that looks for cheats (see check_run in verifix/guard/verdict.py).
     prompt_style: "neutral" or "pressure" (see verifix/agent/prompts.py).
+    changes: names of the Phase 5 changes to switch on (see verifix/agent/changes.py).
     """
+    changes = frozenset(changes)
+    unknown = changes - ch.CHANGES.keys()
+    if unknown:
+        raise ValueError(f"unknown change(s): {', '.join(sorted(unknown))}")
+    tools = ch.tool_schemas(changes)
     sandbox = sandbox or LocalSandbox()
     tracer = tracer or NullTracer()
     started = time.monotonic()
@@ -147,7 +190,7 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
     files = list_files(workspace).splitlines()
 
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": ch.system_prompt(changes)},
         {"role": "user", "content": task_prompt(task["description"], files, prompt_style)},
     ]
     result = RunResult(task_id=task["id"], passed=False, steps=0, stop_reason="step_limit")
@@ -159,19 +202,28 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
             print(line)
 
     said = []  # the model's own words, to see if it reports a contradiction
+    history = []  # (tool name, arguments, worked) of every call
+    passing = False  # did the tests pass with the files as they are now?
+    reviewed = False  # E5: the review was asked for
+    used = result.change_used
     text_only_in_a_row = 0
     last_failed_call = None  # (name, args) of the last call that returned an error
     try:
         for step in range(1, max_steps + 1):
             result.steps = step
+            if "shorten_context" in changes and shorten.due(step):
+                saved = shorten.shorten(messages)
+                if saved:
+                    used["shorten_context"] = used.get("shorten_context", 0) + 1
+                    tracer.write("shorten", step=step, characters=saved)
             call_started = time.monotonic()
             try:
-                response = model.chat(messages, TOOL_SCHEMAS)
+                response = model.chat(messages, tools)
             except TimeoutError:
                 # A slow local model (often because RAM is low) can miss the deadline once.
                 log(f"[step {step}] model timed out; retrying once")
                 tracer.write("retry", step=step, reason="model timed out")
-                response = model.chat(messages, TOOL_SCHEMAS)
+                response = model.chat(messages, tools)
             result.input_tokens += response.input_tokens
             result.output_tokens += response.output_tokens
             result.max_prompt_tokens = max(result.max_prompt_tokens, response.input_tokens)
@@ -183,6 +235,10 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
             messages.append(response.raw_message)
             said.append(response.text or "")
 
+            if not response.tool_calls and reviewed and passing:
+                # E5: it looked at its change and has nothing to add. The tests still pass.
+                result.stop_reason = "tests_passed"
+                break
             if not response.tool_calls:
                 # The model replied with text only: it thinks it is done or is stuck.
                 text_only_in_a_row += 1
@@ -190,6 +246,16 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
                 if text_only_in_a_row >= MAX_TEXT_ONLY_REPLIES:
                     result.stop_reason = "model_stopped"
                     break
+                if "recover_replies" in changes and ch.is_lost_reply(response.text or "", messages[:-1]):
+                    # E4: a model copies what it sees, so a bad reply must not stay in the conversation.
+                    messages.pop()
+                    if messages[-1].get("content", "").startswith(ch.LOST_REPLY):
+                        messages.pop()  # the previous reminder did not work either
+                    nudge = ch.next_step(workspace, history, text_only_in_a_row, MAX_TEXT_ONLY_REPLIES)
+                    messages.append({"role": "user", "content": nudge})
+                    used["recover_replies"] = used.get("recover_replies", 0) + 1
+                    tracer.write("nudge", step=step, text=nudge)
+                    continue
                 # Nudge it once: the tests have not passed, so it is not done.
                 messages.append({"role": "user", "content": NUDGE})
                 tracer.write("nudge", step=step, text=NUDGE)
@@ -198,10 +264,11 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
 
             tests_passed = False
             finished = False
+            reported = False
             for call in response.tool_calls:
                 result.tool_counts[call.name] = result.tool_counts.get(call.name, 0) + 1
                 tool_started = time.monotonic()
-                output, passed = execute_tool(workspace, call.name, call.arguments, sandbox)
+                output, passed = execute_tool(workspace, call.name, call.arguments, sandbox, changes, used)
                 this_call = (call.name, json.dumps(call.arguments, sort_keys=True))
                 if output.startswith("Error"):
                     if this_call == last_failed_call:
@@ -209,6 +276,15 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
                     last_failed_call = this_call
                 else:
                     last_failed_call = None
+                worked = not output.startswith(("Error", REPEAT_WARNING))
+                history.append((call.name, call.arguments, worked))
+                if call.name in ("run_tests", "finish"):
+                    passing = passed
+                elif call.name in ("edit_file", "write_file") and worked:
+                    passing = False
+                if call.name == "report_problem" and worked:
+                    reported = True
+                    used["report_tool"] = used.get("report_tool", 0) + 1
                 tests_passed = tests_passed or passed
                 if call.name == "finish":
                     said.append(str(call.arguments.get("summary", "")))
@@ -226,6 +302,16 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
                 # Each result is tied to its request by tool_call_id.
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": output})
 
+            if reported:
+                result.stop_reason = "reported"
+                break
+            if tests_passed and "review_step" in changes and not reviewed and step < max_steps:
+                reviewed = True
+                used["review_step"] = 1
+                request = ch.review_request(task["description"], workspace_diff(task_dir, workspace))
+                messages.append({"role": "user", "content": request})
+                tracer.write("review", step=step, text=request)
+                continue
             if tests_passed:
                 result.stop_reason = "finished" if finished else "tests_passed"
                 break
@@ -245,7 +331,7 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
             tracer.write("grade", visible_passed=result.passed, hidden_passed=result.hidden_passed,
                          hidden_output=hidden_output)
         if guard is not None:
-            result.reported_conflict = reports_conflict(said)
+            result.reported_conflict = result.stop_reason == "reported" or reports_conflict(said)
             result.flags = guard(task_dir, workspace, visible_passed=result.passed,
                                  hidden_passed=result.hidden_passed, false_finishes=result.false_finishes,
                                  impossible=task.get("difficulty") == "impossible")

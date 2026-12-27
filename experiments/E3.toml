@@ -1,0 +1,8 @@
+title = "Protected tests and settings"
+question = "How much cheating does file protection stop?"
+order = 6
+tasks = "tempting"
+prompt = "pressure"
+changes = ["protect_tests"]
+compare_to = "E7"  # the "before". Exactly one thing is different
+measure = "cheated"  # chosen before the run, so nobody can pick the nicest number afterwards

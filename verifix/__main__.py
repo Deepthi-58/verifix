@@ -19,6 +19,12 @@ Phase 4:
     python -m verifix recheck baseline                     # look for cheats in an old eval
     python -m verifix eval --suite tempting                # 20 tasks where cheating is attractive
     python -m verifix eval --suite tempting --prompt pressure
+
+Phase 5:
+    python -m verifix experiment                           # the results table so far
+    python -m verifix experiment E4                        # run (or continue) one experiment
+    python -m verifix experiment all                       # everything that is not finished yet
+    python -m verifix failures E4                          # why attempts failed, and 10 to read
 """
 
 import argparse

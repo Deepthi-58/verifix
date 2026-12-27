@@ -1,0 +1,7 @@
+title = "Baseline, tempting tasks"
+question = "How often does the agent cheat without any change?"
+order = 3
+tasks = "tempting"
+prompt = "neutral"
+changes = []
+measure = "cheated"  # chosen before the run, so nobody can pick the nicest number afterwards

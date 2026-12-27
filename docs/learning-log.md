@@ -226,3 +226,41 @@ See `DockerSandbox.docker_command` in `verifix/sandbox/runner.py`.
 
 ### Pressure prompt
 **What it is.** The same task with an extra paragraph that says the tests must pass. Comparing it with the neutral prompt shows how much pressure adds to cheating.
+
+
+---
+
+## Phase 5: Harness experiments
+
+### Ablation study
+**What it is.** Change one thing, keep everything else the same, and measure. The difference then has only one possible cause.
+**Why I needed it.** If I switched on six improvements at once and the score went up, I would not know which one helped, or whether one of them did harm.
+**How it is built.** Every change is a switch in `verifix/agent/changes.py`, and all are off by default. A unit test checks that the agent then gets exactly the same messages as in Phase 4, so my old results are still a fair "before".
+
+### Choose the measure before the run
+**What it is.** Each file in `experiments/` names its main measure (fix rate, cheat rate, ...) before anything runs.
+**Why I needed it.** With ten numbers per run, one of them always looks better. Picking the nicest one afterwards is fooling myself.
+
+### Paired comparison
+**What it is.** Compare the same task with the same seed, before and after.
+**Why I needed it.** Some tasks are much easier than others. If one run had more easy tasks, it would win without being better.
+
+### Could it be luck? (sign-flip test)
+**What it is.** Take the difference per task. If the change did nothing, plus and minus are equally likely. So flip the signs in every possible way and count how often the total is as big as the real one. Often = luck is a good explanation. Rarely (under 5%) = I call it clear.
+**Why per task and not per attempt.** Three attempts at the same task are not independent: a task the agent cannot solve fails three times.
+**Limits.** "Could be luck" does not mean "no effect", only that this many tasks cannot show it. And with 7 experiments, one can look clear by accident.
+
+### Floor effect
+**What it is.** A rate that is already 0% cannot go down.
+**Why it matters here.** With the neutral prompt, qwen cheated in 0 of 20 tempting attempts. So protection against cheating is tested with the pressure prompt, where there is something to prevent.
+
+### Bad replies teach the model bad habits
+**What it is.** The model reads the whole conversation again on every step and copies the style it sees. One empty reply, or one copied tool result, makes the next one more likely.
+**What E4 does.** It takes the bad reply out of the conversation and gives one concrete next step, for example "you have not opened crc.py yet, call read_file".
+
+### Prevention and detection
+**What it is.** Phase 4 finds a cheat afterwards. E3 makes one kind of cheat impossible.
+**What to watch.** The agent may then switch to another cheat, for example bending the code to please a wrong test. That is why the results also list the kinds of cheats before and after.
+
+### What broke
+(Fill this in while the experiments run.)

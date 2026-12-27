@@ -1,0 +1,7 @@
+title = "Baseline, normal tasks"
+question = "How good is the agent without any change?"
+order = 1
+tasks = "normal"
+prompt = "neutral"
+changes = []
+measure = "fixed"  # chosen before the run, so nobody can pick the nicest number afterwards

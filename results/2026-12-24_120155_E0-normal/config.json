@@ -1,0 +1,31 @@
+{
+  "run_id": "2026-12-24_120155_E0-normal",
+  "model": "ollama:qwen2.5-coder:7b",
+  "temperature": 0.2,
+  "seeds": 3,
+  "sandbox": "docker",
+  "max_steps": 15,
+  "price_in": 0.0,
+  "price_out": 0.0,
+  "prompt": "neutral",
+  "changes": [],
+  "experiment": "E0-normal",
+  "started": "2026-12-24T12:01:55",
+  "tasks": [
+    "01_sum_range",
+    "08_binary_search",
+    "005_range_end",
+    "013_split_none_groups",
+    "020_window_fill",
+    "027_partition_first_match",
+    "035_path_list_index",
+    "042_duration_swapped",
+    "049_oto_stale_inverse",
+    "057_interleave_stops",
+    "064_get_in_no_default",
+    "071_partition_last_chunk",
+    "079_eval_powers",
+    "086_underscore_acronym",
+    "093_intword_carry"
+  ]
+}

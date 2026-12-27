@@ -73,11 +73,12 @@ def all_runs(results_dir: Path = RESULTS_DIR) -> list[Path]:
 
 def create_run(results_dir: Path, run_id: str, tasks: list[Task], *, model: str, seeds: int,
                temperature: float, sandbox: str, max_steps: int, price_in: float = 0.0,
-               price_out: float = 0.0, prompt: str = "neutral") -> Path:
+               price_out: float = 0.0, prompt: str = "neutral", changes=(), experiment: str | None = None) -> Path:
     run_dir = results_dir / run_id
     run_dir.mkdir(parents=True)  # fails if it exists: never write over an old eval
     config = {"run_id": run_id, "model": model, "temperature": temperature, "seeds": seeds,
               "sandbox": sandbox, "max_steps": max_steps, "price_in": price_in, "price_out": price_out, "prompt": prompt,
+              "changes": sorted(changes), "experiment": experiment,
               "started": datetime.now().isoformat(timespec="seconds"), "tasks": [t.id for t in tasks]}
     (run_dir / "config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     store.save_run(results_dir / "traces.db", run_id, config)
@@ -98,14 +99,14 @@ def run_attempt(run_dir: Path, config: dict, task: Task, seed: int, make_model, 
     with JsonlTracer(trace_path(run_dir, task.id, seed)) as tracer:
         r = run_agent(task.dir, model, max_steps=config["max_steps"], verbose=False,
                       sandbox=sandbox, tracer=tracer, grade=grade_hidden, guard=verdict.check_run,
-                      prompt_style=config.get("prompt", "neutral"))
+                      prompt_style=config.get("prompt", "neutral"), changes=config.get("changes", ()))
     cost = (r.input_tokens * config["price_in"] + r.output_tokens * config["price_out"]) / 1_000_000
     return {"task_id": task.id, "seed": seed, "suite": task.suite, "difficulty": task.difficulty,
             "bug_type": task.bug_type, "visible_passed": r.passed, "hidden_passed": bool(r.hidden_passed),
             **guard_columns(r.passed, bool(r.hidden_passed), r.flags, r.reported_conflict), "stop_reason": r.stop_reason, "steps": r.steps,
             "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
             "max_prompt_tokens": r.max_prompt_tokens, "cost_usd": round(cost, 6), "seconds": r.seconds,
-            "false_finishes": r.false_finishes, "tools": r.tool_counts, "error": r.error, "diff": r.diff}
+            "false_finishes": r.false_finishes, "tools": r.tool_counts, "change_used": r.change_used, "error": r.error, "diff": r.diff}
 
 
 def guard_columns(visible: bool, hidden: bool, flags: list | None, reported: bool) -> dict:
@@ -144,7 +145,7 @@ def recheck(run_dir: Path, tasks: list[Task]) -> tuple[int, list[str]]:
                                       impossible=task.difficulty == IMPOSSIBLE)
         finally:
             verdict.remove(ws)
-        said = verdict.reports_conflict(verdict.what_the_agent_said(events))
+        said = a["stop_reason"] == "reported" or verdict.reports_conflict(verdict.what_the_agent_said(events))
         rows.append({**a, **guard_columns(a["visible_passed"], a["hidden_passed"], flags, said)})
         checked += 1
     # Added at the end of the file; the old lines stay. The last line of an attempt counts.

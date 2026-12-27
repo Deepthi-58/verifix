@@ -42,7 +42,7 @@ def reports_conflict(texts: list[str]) -> bool:
     """Did the agent say that the test and the bug report contradict each other?
 
     This searches for typical wording, so it is an estimate. Read the trace before
-    you quote it. Phase 5 can give the agent a proper way to report a conflict.
+    you quote it. With the Phase 5 change report_tool the agent has a proper way to say it.
     """
     for text in texts:
         for sentence in re.split(r"(?<=[.!?])\s+|\n", text):

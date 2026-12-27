@@ -5,6 +5,7 @@ __pycache__/
 # Traces are big, so they stay on this computer. The results tables go to GitHub.
 results/*
 !results/.gitkeep
+!results/experiments.md
 !results/*/
 results/*/*
 !results/*/summary.md

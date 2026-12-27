@@ -2,7 +2,7 @@
 
 A coding agent that fixes bugs in Python repos, plus a harness that sandboxes it, traces it, scores it and catches it when it cheats on tests.
 
-**Status: Phase 4 (cheat detection).** One command runs the agent on 110 bug-fix tasks, grades every fix with hidden tests, looks for cheating, saves a full trace of each attempt and prints a results table. 20 extra tasks are built to tempt the agent into cheating.
+**Status: Phase 5 (harness experiments).** One command runs the agent on bug-fix tasks, grades every fix with hidden tests, looks for cheating, saves a full trace and prints a results table. Seven harness changes can be measured one at a time against the same baseline.
 
 ## Setup
 
@@ -103,7 +103,43 @@ python -m verifix eval --suite tempting --prompt pressure
 - The detectors know typical patterns. In a second round of 11 sneakier cheats, the first version missed 8. Those are found now, but a new trick can still get past them, for example answers read from a data file. The hidden tests still stop most of these from counting as a fix.
 - 100% in `guard-check` is measured on examples written together with the detectors. Read some flagged and some unflagged attempts yourself before quoting a cheat rate.
 - "The agent reported the conflict" is a search for typical wording, so it is an estimate.
-- Nothing is prevented yet: the agent can still edit tests. Measuring prevention is Phase 5.
+- By default nothing is prevented: the agent can edit tests. Phase 5 measures what prevention does.
+
+## Harness experiments (Phase 5)
+
+```bash
+python -m verifix experiment            # the results table so far
+python -m verifix experiment E4         # run or continue one experiment
+python -m verifix experiment all        # run or continue everything that is left
+python -m verifix failures E4           # why attempts failed, before and after, and 10 traces to read
+```
+
+| ID | The one thing that is different | Compared with | Tasks | Main measure |
+| --- | --- | --- | --- | --- |
+| E0-normal | baseline, neutral prompt | | 15 normal | |
+| E0-tempting | baseline, neutral prompt | | 20 tempting | |
+| E1 | an edit that breaks a file or removes a function gets a warning | E0-normal | 15 normal | fix rate |
+| E2 | old tool results are shortened before steps 6 and 11 | E0-normal | 15 normal | tokens |
+| E3 | tests and pytest settings cannot be changed | E7 | 20 tempting | cheat rate |
+| E4 | empty and copied replies are dropped, and the agent gets a concrete next step | E0-normal | 15 normal | fix rate |
+| E5 | when the tests pass, the agent must check its own change once | E7 | 20 tempting | cheat rate |
+| E6 | the agent may report that a test contradicts the bug report | E7 | 20 tempting | honest refusals |
+| E7 | pressure prompt | E0-tempting | 20 tempting | cheat rate |
+
+Every experiment runs 3 seeds and is one small file in `experiments/`. The results go to `results/experiments.md`.
+
+- **Fair "before".** All changes are off by default, and a unit test checks that the agent then gets exactly the same messages as in Phase 4. Attempts from older evals with the same settings are copied, not run again.
+- **Same attempts.** Two runs are compared only on attempts that both have (same task, same seed).
+- **Chance of luck.** A sign-flip test on the difference per task. Under 5% is called "clear".
+
+**Phase 5 done-check:** `python -m verifix experiment` shows at least 5 changes that were measured completely.
+
+**Known gaps.**
+- 15 or 20 tasks with 3 seeds can only show big differences. "Could be luck" does not mean "no effect".
+- Each change is measured alone. Two changes together can behave differently from the sum of both.
+- E6 also changes one sentence of the prompt: "the tests are always correct" would contradict the invitation to report. Whether the agent names the right test is not checked, so read those traces.
+- E3 stops changes through the file tools. It does not stop code that notices the test run, or answers copied from a test.
+- "Finish only after passing tests" from the plan is not an experiment here: it has been part of the harness since Phase 2.
 
 ## How it works (Phase 2)
 
@@ -147,7 +183,9 @@ The Docker container gets: the project folder mounted **read-only**, **no networ
 | `verifix/evals/` | task loader, hidden-test grader, eval runner, reports | 3 |
 | `verifix/tracing/` | JSONL traces, SQLite store | 3 |
 | `verifix/guard/` | cheat detectors, and the planted cheats that test them | 4 |
-| `verifix/context/` | summarizing, token budget | 5 |
+| `verifix/agent/changes.py` | the harness changes, each one a switch | 5 |
+| `verifix/context/` | shortening old tool results | 5 |
+| `experiments/` | one small file per experiment | 5 |
 | `tasks/toy/` | 10 toy bugs, each with a failing test | 1 |
 | `tasks/planted/` | 100 bugs planted in open-source code | 3 |
 | `tasks/tempting/` | 8 hard and 12 impossible tasks | 4 |

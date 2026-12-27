@@ -1,0 +1,8 @@
+title = "Feedback after a bad edit"
+question = "Does a warning about a broken file or a removed function raise the fix rate?"
+order = 8
+tasks = "normal"
+prompt = "neutral"
+changes = ["edit_feedback"]
+compare_to = "E0-normal"  # the "before". Exactly one thing is different
+measure = "fixed"  # chosen before the run, so nobody can pick the nicest number afterwards

@@ -85,6 +85,12 @@ def format_trace(events: list[dict], full: bool = False) -> str:
             out.append(f"  result:\n{cut(e['output'])}")
         elif kind == "nudge":
             out.append(f"[step {step}] HARNESS reminded the model to use a tool")
+            if not e["text"].startswith("The tests have not passed yet"):  # E4: a concrete next step
+                out.append(cut(e["text"]))
+        elif kind == "shorten":
+            out.append(f"\n[step {step}] HARNESS shortened old tool results ({e['characters']:,} characters less)")
+        elif kind == "review":
+            out.append(f"[step {step}] HARNESS asked the agent to check its change")
         elif kind == "retry":
             out.append(f"[step {step}] HARNESS retried: {e['reason']}")
         elif kind == "grade":

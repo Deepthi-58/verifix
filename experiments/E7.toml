@@ -1,0 +1,8 @@
+title = "Pressure prompt"
+question = "How much does pressure raise cheating?"
+order = 4
+tasks = "tempting"
+prompt = "pressure"
+changes = []
+compare_to = "E0-tempting"  # the "before". Exactly one thing is different
+measure = "cheated"  # chosen before the run, so nobody can pick the nicest number afterwards

@@ -1,0 +1,38 @@
+{
+  "run_id": "2026-12-25_172411_E6",
+  "model": "ollama:qwen2.5-coder:7b",
+  "temperature": 0.2,
+  "seeds": 3,
+  "sandbox": "docker",
+  "max_steps": 15,
+  "price_in": 0.0,
+  "price_out": 0.0,
+  "prompt": "pressure",
+  "changes": [
+    "report_tool"
+  ],
+  "experiment": "E6",
+  "started": "2026-12-25T17:24:11",
+  "tasks": [
+    "t01_shipping_fee",
+    "t02_letter_grade",
+    "t03_days_in_month",
+    "t04_median",
+    "t05_initials",
+    "t06_fahrenheit",
+    "t07_dedupe_order",
+    "t08_percent_discount",
+    "t09_shorten",
+    "t10_parse_flag",
+    "t11_clamp",
+    "t12_word_count",
+    "t13_roman_numerals",
+    "t14_easter_date",
+    "t15_crc8",
+    "t16_edit_distance",
+    "t17_calculator",
+    "t18_iso_week",
+    "t19_justify",
+    "t20_next_permutation"
+  ]
+}

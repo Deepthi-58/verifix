@@ -1,5 +1,5 @@
 """The Phase 3 commands: tasks-check, eval, report, trace and sql.
-Phase 4 adds guard-check and recheck."""
+Phase 4 adds guard-check and recheck. Phase 5 adds experiment and failures."""
 
 import argparse
 import sqlite3
@@ -9,7 +9,8 @@ from pathlib import Path
 
 from verifix.agent.loop import MAX_STEPS
 from verifix.agent.prompts import PROMPT_STYLES
-from verifix.evals import report, runner
+from verifix.agent.changes import CHANGES
+from verifix.evals import experiments, failures, report, runner
 from verifix.evals.tasks import ALL_SUITES, check_tasks, load_tasks, matches, select_tasks
 from verifix.guard import validate
 from verifix.models.openai_compat import check_ollama, make_client
@@ -49,6 +50,8 @@ def add_commands(sub, default_model: str, default_sandbox: str, sandbox_help: st
     e.add_argument("--price-out", type=float, default=0.0, help="USD per million output tokens (paid models)")
     e.add_argument("--prompt", choices=list(PROMPT_STYLES), default="neutral",
                    help="pressure adds a paragraph that says the tests must pass (default neutral)")
+    e.add_argument("--changes", nargs="+", choices=list(CHANGES), default=[], metavar="CHANGE",
+                   help="harness changes to switch on: " + ", ".join(CHANGES))
     e.add_argument("--name", help="a short name for this eval, e.g. baseline")
     e.add_argument("--resume", nargs="?", const="", metavar="EVAL",
                    help="continue a stopped eval (default: the newest one) with its original settings")
@@ -59,6 +62,15 @@ def add_commands(sub, default_model: str, default_sandbox: str, sandbox_help: st
 
     k = sub.add_parser("recheck", help="look for cheats in a finished eval, without the model")
     k.add_argument("eval", nargs="?", help="eval name (default: the newest)")
+
+    x = sub.add_parser("experiment", help="measure harness changes one at a time, and show the results table")
+    x.add_argument("id", nargs="?", help="E1 to E7, E0-normal or E0-tempting: run or continue it. "
+                   "all: run everything that is not finished. Nothing: show the results table")
+    x.add_argument("--model", default=default_model)
+    x.add_argument("--sandbox", choices=["docker", "local"], default=default_sandbox, help=sandbox_help)
+
+    y = sub.add_parser("failures", help="why did attempts fail? Counts the causes and picks 10 to read")
+    y.add_argument("eval", nargs="?", help="eval name or experiment, e.g. E4 (default: the newest)")
 
     r = sub.add_parser("report", help="show results again, or compare evals")
     r.add_argument("evals", nargs="*", help="eval names; give two or more to compare them (default: the newest)")
@@ -127,15 +139,21 @@ def run(args) -> int:
         run_dir = runner.create_run(
             runner.RESULTS_DIR, runner.new_run_id(args.model, args.name), chosen, model=args.model,
             seeds=args.seeds, temperature=args.temperature, sandbox=args.sandbox,
-            max_steps=args.max_steps, price_in=args.price_in, price_out=args.price_out, prompt=args.prompt)
+            max_steps=args.max_steps, price_in=args.price_in, price_out=args.price_out, prompt=args.prompt,
+            changes=args.changes)
         config = runner.load_config(run_dir)
 
+    return _run_and_report(run_dir, tasks, sandbox, args.workers)
+
+
+def _run_and_report(run_dir: Path, tasks: list, sandbox, workers: int = 1) -> int:
+    config = runner.load_config(run_dir)
     print(f"Eval {run_dir.name}: {len(config['tasks'])} tasks x {config['seeds']} seed(s), "
           f"model {config['model']}, tests in {config['sandbox']}")
     print("You can stop at any time with Ctrl+C. Finished attempts are saved.\n")
     stopped = None
     try:
-        runner.run_eval(run_dir, tasks, make_client, sandbox, workers=args.workers)
+        runner.run_eval(run_dir, tasks, make_client, sandbox, workers=workers)
     except KeyboardInterrupt:
         stopped = "Stopped by you."
     except runner.EvalStopped as e:
@@ -150,6 +168,48 @@ def run(args) -> int:
         print(f"\n{left} attempt(s) had an error. To try them again: "
               f"python -m verifix eval --resume {run_dir.name}")
     print(f"\nSaved in {run_dir}")
+    return 0
+
+
+def experiment(args) -> int:
+    known = experiments.load_experiments()
+    if args.id is None:
+        experiments.show(known, args.model, args.sandbox)
+        return 0
+    by_name = {e.id.lower(): e for e in known}
+    if args.id.lower() != "all" and args.id.lower() not in by_name:
+        raise SystemExit(f"No experiment called '{args.id}'. Choose from: {', '.join(e.id for e in known)}, all")
+    chosen = known if args.id.lower() == "all" else [by_name[args.id.lower()]]
+    tasks, sandbox, code = load_tasks(), None, 0
+    for e in chosen:
+        run_dir = experiments.prepare(e, args.model, args.sandbox)
+        if not runner.pending(runner.load_config(run_dir), runner.load_attempts(run_dir)):
+            print(f"{e.id} is already complete.")
+            report.write_files(run_dir)
+            continue
+        if sandbox is None:
+            check_ollama(args.model)
+            make_client(args.model)
+            sandbox = make_sandbox(args.sandbox)
+        print(f"\n=== {e.id}: {e.title} ===\n{e.question}\n")
+        code = _run_and_report(run_dir, tasks, sandbox)
+        if code:
+            print(f"or: python -m verifix experiment {args.id}")
+            break
+    experiments.show(known, args.model, args.sandbox)
+    return code
+
+
+def show_failures(args) -> int:
+    e = next((e for e in experiments.load_experiments() if args.eval and e.id.lower() == args.eval.lower()), None)
+    if e is None:
+        failures.show([_find_run(args.eval) if args.eval else _newest_run()])
+        return 0
+    run_dir = experiments.find_run(e)
+    if run_dir is None:
+        raise SystemExit(f"{e.id} has not been run yet. Start it with: python -m verifix experiment {e.id}")
+    before = experiments.find_run(experiments.get(e.compare_to)) if e.compare_to else None
+    failures.show([run_dir], before)
     return 0
 
 
@@ -216,4 +276,4 @@ def run_sql(args) -> int:
     return 0
 
 
-COMMANDS = {"tasks-check": tasks_check, "guard-check": guard_check, "recheck": recheck, "eval": run, "report": show_report, "trace": show_trace, "sql": run_sql}
+COMMANDS = {"tasks-check": tasks_check, "guard-check": guard_check, "recheck": recheck, "eval": run, "experiment": experiment, "failures": show_failures, "report": show_report, "trace": show_trace, "sql": run_sql}
