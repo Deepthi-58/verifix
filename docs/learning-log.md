@@ -264,3 +264,33 @@ See `DockerSandbox.docker_command` in `verifix/sandbox/runner.py`.
 
 ### What broke
 (Fill this in while the experiments run.)
+
+## Phase 6: Model comparison
+
+### Changing only the model
+**What it is.** Every model gets the same tasks, seeds, prompt, tools and harness. Only the model differs.
+**Why I needed it.** If the strong model also had a better prompt, I could not say which of the two helped.
+**What I used as "best harness".** E2 (shorter conversations): the only Phase 5 change that clearly helped and showed no harm.
+
+### Rate limits
+**What it is.** A free API allows only so many requests and tokens per minute and per day. Over the limit it answers `429 Too Many Requests` and says how long to wait.
+**Why I needed it.** 90 attempts do not fit in one day. The client waits, the runner saves every finished attempt, and waiting is not counted as model time.
+**Good to know.** An empty quota is not a failed attempt. Counting it as one would make the model look worse than it is.
+
+### API keys and .env
+**What it is.** A key is a password for an API. It lives in a file `.env` that `.gitignore` keeps out of Git.
+**Why I needed it.** My repo is public. A key in the code would be visible to everyone.
+
+### Cost accounting
+**What it is.** Tokens in x price in + tokens out x price out. Output tokens cost more than input tokens.
+**Why list price.** The free plan costs nothing, but the question is what this would cost at scale.
+**Cost per real fix.** A cheap model that rarely succeeds can be expensive per fix.
+
+### Routing (cheap first, then strong)
+**What it is.** Easy tasks go to the cheap model. Only its failures go to the strong one.
+**When it pays off.** When the cheap model solves many tasks. If it nearly always fails, I pay for both.
+**What the router may know.** Only the visible tests and whether the tests were changed. The hidden tests are for grading: a router that used them would be cheating itself.
+**Why it needs no extra runs.** The strong model starts from the original files, so its attempt is the same with or without the router.
+
+### What broke
+(Fill this in while the comparison runs.)

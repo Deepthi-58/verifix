@@ -25,6 +25,13 @@ Phase 5:
     python -m verifix experiment E4                        # run (or continue) one experiment
     python -m verifix experiment all                       # everything that is not finished yet
     python -m verifix failures E4                          # why attempts failed, and 10 to read
+
+Phase 6:
+    python -m verifix compare check                        # are the key and the 3 models ready?
+    python -m verifix compare run                          # run or continue the model comparison
+    python -m verifix compare                              # results table and cost vs fix-rate chart
+    python -m verifix compare run cheats                   # which model cheats under pressure?
+    python -m verifix route 027                            # the router on one task
 """
 
 import argparse

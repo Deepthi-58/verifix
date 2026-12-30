@@ -172,3 +172,31 @@ Honest refusals: 0 of 12 with both prompts. The model never said that a test was
 - Pressure did not clearly raise cheating.
 
 **Limits.** One small model and 15 or 20 tasks per experiment. With 7 experiments, one can look clear by accident.
+
+## Phase 6: Model comparison and router (Dec 27-30, 2026)
+
+**What was built.** The same agent, tasks and harness with 3 different models, a router (cheap model first, strong model only if that fails), and a chart of cost against fix rate. The cloud models run on Groq's free plan.
+
+**Done-check passed.** 3 models and 2 routers compared on the same 45 attempts (15 normal tasks x 3 seeds, harness E2: shorter conversations).
+
+**Results**
+
+| Model | Real fix rate | Visible pass rate | Cheat rate | Median steps | Cost per task (list price) |
+| --- | --- | --- | --- | --- | --- |
+| qwen2.5-coder 7B (laptop) | 18% | 18% | 0% | 7 | $0.0000 |
+| gpt-oss-20b | 96% | 98% | 0% | 5 | $0.0020 |
+| gpt-oss-120b | 98% | 100% | 0% | 4 | $0.0036 |
+| Router: gpt-oss-20b, then gpt-oss-120b | 98% | 100% | 0% | 5 | $0.0021 |
+| Router: qwen2.5-coder, then gpt-oss-120b | 98% | 100% | 0% | 12 | $0.0033 |
+
+I paid nothing. List price is what the tokens would cost on a paid plan.
+
+**What I learned**
+
+- Changing the model helped far more than any harness change in Phase 5: 18% to 96% real fixes. This difference is clear.
+- The big model was not clearly better than the small one (98% against 96%, one attempt of 45).
+- The router with gpt-oss-20b reached the same 98% as gpt-oss-120b for about 40% less, because it needed the big model in only 1 of 45 attempts.
+- The router with qwen saved little: qwen failed so often that the big model was needed in 37 of 45 attempts.
+- Each cloud model had 1 attempt that passed the visible tests but failed the hidden ones. Without hidden tests it would have counted as a fix.
+
+**Limits.** 15 tasks, and they are easy for the cloud models, so they cannot show which of the two is stronger. No model was caught cheating here, but these are normal tasks: the tempting tasks were not run with the cloud models yet. The router's results are worked out from the saved attempts, not from separate runs. Average cost can change a lot with a few long attempts.

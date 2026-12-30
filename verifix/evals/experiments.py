@@ -116,13 +116,15 @@ def reuse_attempts(run_dir: Path) -> dict[str, int]:
     return dict(copied)
 
 
-def prepare(e: Experiment, model: str, sandbox: str) -> Path:
+def prepare(e: Experiment, model: str, sandbox: str, name: str | None = None, price_in: float = 0.0,
+            price_out: float = 0.0) -> Path:
     """Find or create the eval folder of an experiment, and fill in what is already known."""
     run_dir = find_run(e, model, sandbox)
     if run_dir is None:
-        run_dir = runner.create_run(runner.RESULTS_DIR, runner.new_run_id(model, e.id), tasks_of(e), model=model,
+        run_dir = runner.create_run(runner.RESULTS_DIR, runner.new_run_id(model, name or e.id), tasks_of(e), model=model,
                                     seeds=SEEDS, temperature=TEMPERATURE, sandbox=sandbox, max_steps=MAX_STEPS,
-                                    prompt=e.prompt, changes=e.changes, experiment=e.id)
+                                    prompt=e.prompt, changes=e.changes, experiment=e.id,
+                                    price_in=price_in, price_out=price_out)
     for name, n in reuse_attempts(run_dir).items():
         print(f"{e.id}: reused {n} finished attempt(s) of {name}, because the settings are the same.")
     return run_dir

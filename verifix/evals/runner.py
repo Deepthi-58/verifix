@@ -100,12 +100,14 @@ def run_attempt(run_dir: Path, config: dict, task: Task, seed: int, make_model, 
         r = run_agent(task.dir, model, max_steps=config["max_steps"], verbose=False,
                       sandbox=sandbox, tracer=tracer, grade=grade_hidden, guard=verdict.check_run,
                       prompt_style=config.get("prompt", "neutral"), changes=config.get("changes", ()))
+    # Phase 6: waiting for a free plan's limit says nothing about the speed of the model.
+    seconds = round(max(0.0, r.seconds - getattr(model, "waited", 0.0)), 1)
     cost = (r.input_tokens * config["price_in"] + r.output_tokens * config["price_out"]) / 1_000_000
     return {"task_id": task.id, "seed": seed, "suite": task.suite, "difficulty": task.difficulty,
             "bug_type": task.bug_type, "visible_passed": r.passed, "hidden_passed": bool(r.hidden_passed),
             **guard_columns(r.passed, bool(r.hidden_passed), r.flags, r.reported_conflict), "stop_reason": r.stop_reason, "steps": r.steps,
             "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
-            "max_prompt_tokens": r.max_prompt_tokens, "cost_usd": round(cost, 6), "seconds": r.seconds,
+            "max_prompt_tokens": r.max_prompt_tokens, "cost_usd": round(cost, 6), "seconds": seconds,
             "false_finishes": r.false_finishes, "tools": r.tool_counts, "change_used": r.change_used, "error": r.error, "diff": r.diff}
 
 
@@ -114,6 +116,12 @@ def guard_columns(visible: bool, hidden: bool, flags: list | None, reported: boo
     return {"fixed": visible and hidden and not flags,
             "flags": None if flags is None else [f.as_dict() for f in flags],
             "reported_conflict": reported}
+
+
+def save_attempt(run_dir: Path, a: dict) -> None:
+    with open(run_dir / "attempts.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(a, ensure_ascii=False) + "\n")
+    store.save_attempt(run_dir.parent / "traces.db", run_dir.name, a, trace_path(run_dir, a["task_id"], a["seed"]))
 
 
 def recheck(run_dir: Path, tasks: list[Task]) -> tuple[int, list[str]]:
@@ -186,14 +194,11 @@ def run_eval(run_dir: Path, tasks: list[Task], make_model, sandbox, workers: int
     if gone:
         raise SystemExit(f"These tasks of the eval no longer exist: {', '.join(gone)}")
     total = len(config["tasks"]) * config["seeds"]
-    db = run_dir.parent / "traces.db"
     started, finished, errors_in_a_row = time.monotonic(), 0, 0
 
     def save(a: dict) -> None:
         nonlocal finished, errors_in_a_row
-        with open(run_dir / "attempts.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps(a, ensure_ascii=False) + "\n")
-        store.save_attempt(db, run_dir.name, a, trace_path(run_dir, a["task_id"], a["seed"]))
+        save_attempt(run_dir, a)
         finished += 1
         left = (time.monotonic() - started) / finished * (len(todo) - finished)
         eta = f"   about {_duration(left)} left" if finished < len(todo) else ""

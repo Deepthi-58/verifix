@@ -6,6 +6,8 @@ __pycache__/
 results/*
 !results/.gitkeep
 !results/experiments.md
+!results/comparison*.md
+!results/cost_vs_fix_rate.png
 !results/*/
 results/*/*
 !results/*/summary.md

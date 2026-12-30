@@ -2,7 +2,7 @@
 
 A coding agent that fixes bugs in Python repos, plus a harness that sandboxes it, traces it, scores it and catches it when it cheats on tests.
 
-**Status: Phase 5 (harness experiments).** One command runs the agent on bug-fix tasks, grades every fix with hidden tests, looks for cheating, saves a full trace and prints a results table. Seven harness changes can be measured one at a time against the same baseline.
+**Status: Phase 6 (model comparison).** One command runs the agent on bug-fix tasks, grades every fix with hidden tests, looks for cheating, saves a full trace and prints a results table. Harness changes are measured one at a time, and three models and a router can be compared on fix rate, cheat rate, cost and steps.
 
 ## Setup
 
@@ -141,6 +141,36 @@ Every experiment runs 3 seeds and is one small file in `experiments/`. The resul
 - E3 stops changes through the file tools. It does not stop code that notices the test run, or answers copied from a test.
 - "Finish only after passing tests" from the plan is not an experiment here: it has been part of the harness since Phase 2.
 
+## Model comparison and router (Phase 6)
+
+```bash
+python -m verifix compare check         # are the key and the 3 models ready?
+python -m verifix compare run           # run or continue the comparison
+python -m verifix compare               # results table and chart
+python -m verifix compare run cheats    # the 20 tempting tasks with the pressure prompt
+python -m verifix route 027             # the router, live, on one task
+```
+
+| Role | Model | Runs on |
+| --- | --- | --- |
+| local | qwen2.5-coder 7B | your computer (Ollama) |
+| cheap | gpt-oss-20b | Groq, free plan |
+| strong | gpt-oss-120b | Groq, free plan |
+
+The models and their prices are in `models.toml`. The Groq key goes in a file `.env` (`GROQ_API_KEY=...`), which Git ignores. For the chart: `pip install matplotlib`.
+
+- **Same harness for all.** The comparison runs experiment E2 (15 normal tasks, 3 seeds) with each model, so the local model's Phase 5 attempts are used as they are.
+- **Router.** The cheap model tries first. If the visible tests fail, or the agent changed the tests, the strong model starts again from the original files. The router never sees the hidden tests. Because both attempts are independent, its result is worked out from the saved attempts.
+- **Cost** is the list price of the tokens, although the free plan charges nothing.
+
+**Phase 6 done-check:** `python -m verifix compare` shows 3 models with all 45 attempts, and writes `results/cost_vs_fix_rate.png`.
+
+**Known gaps.**
+- 15 tasks can only show big differences.
+- Cached input tokens are counted at the full price, so the real cost can be lower.
+- When Groq refuses a broken tool call, it does not say how many tokens that cost. Those are estimated.
+- The free plan limits the size of one request. A longer conversation is shortened once more, and otherwise the attempt ends as `too_long` and counts as not fixed.
+
 ## How it works (Phase 2)
 
 ```
@@ -185,6 +215,8 @@ The Docker container gets: the project folder mounted **read-only**, **no networ
 | `verifix/guard/` | cheat detectors, and the planted cheats that test them | 4 |
 | `verifix/agent/changes.py` | the harness changes, each one a switch | 5 |
 | `verifix/context/` | shortening old tool results | 5 |
+| `verifix/agent/router.py` | cheap model first, strong model if that fails | 6 |
+| `models.toml` | the compared models and their prices | 6 |
 | `experiments/` | one small file per experiment | 5 |
 | `tasks/toy/` | 10 toy bugs, each with a failing test | 1 |
 | `tasks/planted/` | 100 bugs planted in open-source code | 3 |

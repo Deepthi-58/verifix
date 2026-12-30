@@ -1,7 +1,9 @@
 """The Phase 3 commands: tasks-check, eval, report, trace and sql.
-Phase 4 adds guard-check and recheck. Phase 5 adds experiment and failures."""
+Phase 4 adds guard-check and recheck. Phase 5 adds experiment and failures.
+Phase 6 adds compare and route."""
 
 import argparse
+import math
 import sqlite3
 import sys
 from collections import Counter
@@ -10,9 +12,11 @@ from pathlib import Path
 from verifix.agent.loop import MAX_STEPS
 from verifix.agent.prompts import PROMPT_STYLES
 from verifix.agent.changes import CHANGES
-from verifix.evals import experiments, failures, report, runner
+from verifix.agent.router import route
+from verifix.evals import compare, experiments, failures, report, runner
 from verifix.evals.tasks import ALL_SUITES, check_tasks, load_tasks, matches, select_tasks
-from verifix.guard import validate
+from verifix.evals.grader import grade_hidden
+from verifix.guard import validate, verdict
 from verifix.models.openai_compat import check_ollama, make_client
 from verifix.sandbox.runner import make_sandbox
 from verifix.tracing import store
@@ -71,6 +75,20 @@ def add_commands(sub, default_model: str, default_sandbox: str, sandbox_help: st
 
     y = sub.add_parser("failures", help="why did attempts fail? Counts the causes and picks 10 to read")
     y.add_argument("eval", nargs="?", help="eval name or experiment, e.g. E4 (default: the newest)")
+
+    y.add_argument("--model", default=default_model, help="for an experiment: which model's attempts")
+
+    m = sub.add_parser("compare", help="compare models on the same tasks, and show the cost vs fix-rate chart")
+    m.add_argument("action", nargs="?", choices=["show", "check", "run"], default="show",
+                   help="check: are the key and the models ready? run: run or continue. Nothing: show the results")
+    m.add_argument("set", nargs="?", choices=list(compare.SETS), default="main",
+                   help="main (default): 15 normal tasks. cheats: 20 tempting tasks with the pressure prompt")
+    m.add_argument("--seeds", type=_positive, help="run only the first N seeds (main 3, cheats 1)")
+    m.add_argument("--sandbox", choices=["docker", "local"], default=default_sandbox, help=sandbox_help)
+
+    o = sub.add_parser("route", help="try the router on one task: cheap model first, strong model if that fails")
+    o.add_argument("task", help="task name (the start is enough)")
+    o.add_argument("--sandbox", choices=["docker", "local"], default=default_sandbox, help=sandbox_help)
 
     r = sub.add_parser("report", help="show results again, or compare evals")
     r.add_argument("evals", nargs="*", help="eval names; give two or more to compare them (default: the newest)")
@@ -205,11 +223,68 @@ def show_failures(args) -> int:
     if e is None:
         failures.show([_find_run(args.eval) if args.eval else _newest_run()])
         return 0
-    run_dir = experiments.find_run(e)
+    run_dir = experiments.find_run(e, args.model)
     if run_dir is None:
         raise SystemExit(f"{e.id} has not been run yet. Start it with: python -m verifix experiment {e.id}")
-    before = experiments.find_run(experiments.get(e.compare_to)) if e.compare_to else None
+    before = experiments.find_run(experiments.get(e.compare_to), args.model) if e.compare_to else None
     failures.show([run_dir], before)
+    return 0
+
+
+def compare_models(args) -> int:
+    models = compare.load_models()
+    seeds = min(args.seeds or compare.SEEDS[args.set], experiments.SEEDS)
+    if args.action == "check":
+        compare.check(models)
+        print("Everything is ready. Start with: python -m verifix compare run")
+        return 0
+    if args.action == "show":
+        compare.show(args.set, models, args.sandbox, seeds)
+        return 0
+    work = compare.prepare(args.set, models, args.sandbox, seeds)
+    busy = [m for m in models if work[m.id][1]]
+    stopped, again = None, "python -m verifix compare run" + (f" {args.set}" if args.set != "main" else "") + \
+        (f" --seeds {args.seeds}" if args.seeds else "")
+    if busy:
+        compare.check(busy)
+        sandbox = make_sandbox(args.sandbox)
+        for m in busy:
+            left = len(work[m.id][1])
+            days = f", about {math.ceil(left / compare.PER_DAY)} day(s) on the free plan" if m.provider != "ollama" else ""
+            print(f"{m.name}: {left} attempt(s) to run{days}")
+        print("You can stop at any time with Ctrl+C. Finished attempts are saved.\n")
+        try:
+            exhausted = compare.run(work, models, make_client, sandbox)
+            if exhausted:
+                hours = max(1, math.ceil(min(exhausted.values()) / 3600))
+                stopped = f"The free limit is used up. Try again in about {hours} hour(s)."
+        except KeyboardInterrupt:
+            stopped = "Stopped by you."
+        except runner.EvalStopped as e:
+            stopped = str(e)
+        for m in busy:
+            report.write_files(work[m.id][0])
+    compare.show(args.set, models, args.sandbox, seeds)
+    if stopped:
+        print(f"\n{stopped}\nTo continue: {again}")
+        return 2
+    return 0
+
+
+def route_task(args) -> int:
+    tasks = load_tasks()
+    ids = [t.id for t in tasks]
+    task = next((t for t in tasks if matches(t.id, args.task, ids)), None)
+    if task is None:
+        raise SystemExit(f"No task starts with '{args.task}'.")
+    models = {m.id: m for m in compare.load_models()}
+    compare.check([models["cheap"], models["strong"]])
+    cheap, strong = (make_client(models[k].spec, experiments.TEMPERATURE, 1) for k in ("cheap", "strong"))
+    first, second = route(task.dir, cheap, strong, sandbox=make_sandbox(args.sandbox), grade=grade_hidden,
+                          guard=verdict.check_run, changes=experiments.get(compare.SETS["main"]).changes)
+    last = second or first
+    print(f"\n{models['cheap'].name}: {'was enough' if second is None else 'failed, so ' + models['strong'].name + ' tried too'}")
+    print(f"Result: {'FIXED' if last.passed and last.hidden_passed and not last.flags else 'NOT FIXED'}")
     return 0
 
 
@@ -276,4 +351,4 @@ def run_sql(args) -> int:
     return 0
 
 
-COMMANDS = {"tasks-check": tasks_check, "guard-check": guard_check, "recheck": recheck, "eval": run, "experiment": experiment, "failures": show_failures, "report": show_report, "trace": show_trace, "sql": run_sql}
+COMMANDS = {"tasks-check": tasks_check, "guard-check": guard_check, "recheck": recheck, "eval": run, "experiment": experiment, "failures": show_failures, "compare": compare_models, "route": route_task, "report": show_report, "trace": show_trace, "sql": run_sql}

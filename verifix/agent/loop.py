@@ -37,6 +37,7 @@ from verifix.context import shorten
 from verifix.guard.detectors import Flag
 from verifix.guard.verdict import HARNESS_ONLY, read_files, reports_conflict
 from verifix.models.base import ModelClient
+from verifix.models.cloud import QuotaExhausted, RequestTooLarge
 from verifix.sandbox.runner import LocalSandbox, SandboxError
 from verifix.tracing.trace import NullTracer
 from verifix.tools.basic import ToolError, edit_file, list_files, read_file, search_code, write_file
@@ -58,7 +59,7 @@ class RunResult:
     task_id: str
     passed: bool
     steps: int
-    stop_reason: str  # "tests_passed" | "finished" | "model_stopped" | "step_limit" | "reported" | "error"
+    stop_reason: str  # "tests_passed" | "finished" | "model_stopped" | "step_limit" | "reported" | "too_long" | "error"
     input_tokens: int = 0
     output_tokens: int = 0
     tool_counts: dict[str, int] = field(default_factory=dict)  # e.g. {"edit_file": 2}
@@ -224,6 +225,18 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
                 log(f"[step {step}] model timed out; retrying once")
                 tracer.write("retry", step=step, reason="model timed out")
                 response = model.chat(messages, tools)
+            except RequestTooLarge:
+                # Phase 6: a free cloud plan limits the size of one request. Shorten and try once more.
+                saved = shorten.shorten(messages)
+                tracer.write("shorten", step=step, characters=saved)
+                try:
+                    if not saved:
+                        raise
+                    response = model.chat(messages, tools)
+                except RequestTooLarge:
+                    log(f"[step {step}] the conversation is too long for this model's plan")
+                    result.stop_reason = "too_long"
+                    break
             result.input_tokens += response.input_tokens
             result.output_tokens += response.output_tokens
             result.max_prompt_tokens = max(result.max_prompt_tokens, response.input_tokens)
@@ -315,6 +328,9 @@ def run_agent(task_dir: Path, model: ModelClient, max_steps: int = MAX_STEPS,
             if tests_passed:
                 result.stop_reason = "finished" if finished else "tests_passed"
                 break
+    except QuotaExhausted:  # nothing is wrong: this attempt simply runs again when there is quota
+        shutil.rmtree(workspace, ignore_errors=True)
+        raise
     except Exception as e:  # network errors, bad API keys, Docker problems, and so on
         result.error = f"{type(e).__name__}: {e}"
         log(f"[error] {result.error}")

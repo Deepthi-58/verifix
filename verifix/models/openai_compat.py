@@ -27,6 +27,15 @@ class OpenAICompatClient:
         self.timeout = timeout
         self.seed = seed  # Phase 3: same seed = same random choices; a new seed = a new try
 
+    def _send(self, req: urllib.request.Request) -> dict:
+        """Send one request. Phase 6: verifix/models/cloud.py adds waiting and retrying."""
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                return json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode(errors="replace")[:500]
+            raise RuntimeError(f"Model API error {e.code}: {detail}") from e
+
     def chat(self, messages: list[dict], tools: list[dict]) -> ModelResponse:
         body = {
             "model": self.model,
@@ -45,12 +54,7 @@ class OpenAICompatClient:
             headers=headers,
             method="POST",
         )
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                data = json.loads(resp.read())
-        except urllib.error.HTTPError as e:
-            detail = e.read().decode(errors="replace")[:500]
-            raise RuntimeError(f"Model API error {e.code}: {detail}") from e
+        data = self._send(req)
 
         msg = data["choices"][0]["message"]
         calls = []
@@ -219,7 +223,7 @@ def parse_text_tool_calls(text: str, known_tools: set[str]) -> list[ToolCall]:
 
 
 def make_client(spec: str, temperature: float = 0.0, seed: int | None = None) -> OpenAICompatClient:
-    """Build a client from a short spec like 'ollama:qwen2.5-coder:7b' or 'openai:gpt-4.1-mini'."""
+    """Build a client from a short spec like 'ollama:qwen2.5-coder:7b' or 'groq:openai/gpt-oss-20b'."""
     provider, _, model = spec.partition(":")
     if provider == "ollama":
         base = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434/v1")
@@ -231,7 +235,10 @@ def make_client(spec: str, temperature: float = 0.0, seed: int | None = None) ->
         base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
         return OpenAICompatClient(model=model, base_url=base, api_key=key,
                                   temperature=temperature, seed=seed)
-    raise SystemExit(f"Unknown provider '{provider}'. Use ollama:<model> or openai:<model>.")
+    if provider == "groq":  # Phase 6: free cloud models
+        from .cloud import groq_client
+        return groq_client(model, temperature, seed)
+    raise SystemExit(f"Unknown provider '{provider}'. Use ollama:<model>, groq:<model> or openai:<model>.")
 
 
 def check_ollama(spec: str) -> None:

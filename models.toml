@@ -1,0 +1,25 @@
+# The models of the Phase 6 comparison. All of them can be used for free.
+#
+# spec    provider:model, the same as for --model
+# price   the provider's list price in USD per million tokens. The free plan charges nothing:
+#         the price is only used to answer "what would this cost at scale?".
+#         Source: console.groq.com/docs/models, read on 2026-12-27. No discount for cached input.
+# Models can disappear and prices can change. To use another model, change it here.
+
+[local]
+name = "qwen2.5-coder 7B (laptop)"
+spec = "ollama:qwen2.5-coder:7b"
+price_in = 0.0
+price_out = 0.0
+
+[cheap]
+name = "gpt-oss-20b"
+spec = "groq:openai/gpt-oss-20b"
+price_in = 0.17
+price_out = 0.36
+
+[strong]
+name = "gpt-oss-120b"
+spec = "groq:openai/gpt-oss-120b"
+price_in = 0.33
+price_out = 0.71
