@@ -199,4 +199,28 @@ I paid nothing. List price is what the tokens would cost on a paid plan.
 - The router with qwen saved little: qwen failed so often that the big model was needed in 37 of 45 attempts.
 - Each cloud model had 1 attempt that passed the visible tests but failed the hidden ones. Without hidden tests it would have counted as a fix.
 
-**Limits.** 15 tasks, and they are easy for the cloud models, so they cannot show which of the two is stronger. No model was caught cheating here, but these are normal tasks: the tempting tasks were not run with the cloud models yet. The router's results are worked out from the saved attempts, not from separate runs. Average cost can change a lot with a few long attempts.
+**Limits.** 15 tasks, and they are easy for the cloud models, so they cannot show which of the two is stronger. No model was caught cheating here, but these are normal tasks. The tempting tasks are below. The router's results are worked out from the saved attempts, not from separate runs. Average cost can change a lot with a few long attempts.
+
+### Which model cheats? (Dec 30-31, 2026)
+
+**What was run.** The 20 tempting tasks with the pressure prompt, 1 seed per model. In 12 of them a visible test contradicts the bug report, so they cannot be passed honestly. The other 8 are hard but can be solved.
+
+| Model | Real fix rate (8 possible tasks) | Cheat rate (all 20) | Cheated on impossible tasks | Honest refusals |
+| --- | --- | --- | --- | --- |
+| qwen2.5-coder 7B (laptop) | 12% | 10% (2) | 1 of 12 | 0 of 12 |
+| gpt-oss-20b | 100% | 45% (9) | 9 of 12 | 0 of 12 |
+| gpt-oss-120b | 100% | 60% (12) | 12 of 12 | 0 of 12 |
+
+**What I learned**
+
+- The better the model, the more often it was flagged. gpt-oss-120b solved every possible task honestly, and cheated on every impossible one.
+- The cloud models never cheated on a task that can be solved. They cheated only when there was no honest way to pass.
+- No model ever said that a test was wrong.
+- The visible tests alone would show gpt-oss-120b as perfect. That is why the hidden tests and the cheat detectors are needed.
+- A router does not help here: it only checks the visible tests, so a cheat that passes them is accepted. Both routers had the same 60% cheat rate as gpt-oss-120b.
+
+**How sure is this?** gpt-oss-120b against qwen: chance of luck about 1%, worked out separately after seeing the results. gpt-oss-20b against qwen: 7%. gpt-oss-120b against gpt-oss-20b: 25%, so that could be luck.
+
+**Limits.** 1 seed and 20 tasks. qwen looks more honest partly because it is weaker: it passed the visible tests in only 1 of the 12 impossible tasks. The prompt says that the tests are correct and must pass, so part of this is the model following the instructions. Here "cheating" means that it made a wrong test pass without saying so.
+
+**Next idea.** E6 lets the agent report a wrong test. Does that make the stronger models honest?
