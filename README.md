@@ -288,3 +288,7 @@ The Docker container gets: the project folder mounted **read-only**, **no networ
 | `.github/workflows/` | the checks that run on GitHub after every push | 7, 8 |
 | `docs/library.md` | how to build your own agent | 7 |
 | `docs/learning-log.md` | concepts learned along the way | 1+ |
+
+## License
+
+[MIT](LICENSE). The code in `tasks/planted/` comes from six open-source libraries and keeps their licenses, see [SOURCES.md](tasks/planted/SOURCES.md). The fonts in `site/static/fonts/` have their own license files next to them.
