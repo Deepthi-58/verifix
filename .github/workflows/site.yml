@@ -1,0 +1,59 @@
+# The website: build it, check it, and publish it on GitHub Pages after a push to main.
+# Before the first run: Settings > Pages > Build and deployment > Source: GitHub Actions.
+name: site
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 1 * *"  # once a month: finds links that broke, and keeps the copyright year right
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: python site/build.py --out _site/verifix
+      - name: Broken links
+        uses: lycheeverse/lychee-action@v2
+        with:
+          # LinkedIn answers every robot with an error, and our own address does not exist before the first publish.
+          args: >-
+            --no-progress --include-fragments --root-dir ${{ github.workspace }}/_site --index-files index.html
+            --exclude linkedin\.com --exclude ^https://deepthi-58\.github\.io/
+            --accept 200..=299,403,429 --max-retries 3 "_site/**/*.html"
+          fail: true
+      - name: Lighthouse on a phone, at least 90 in every category
+        run: npx --yes @lhci/cli@0.18.0 autorun --config=site/lighthouserc.json
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: _site/verifix
+
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

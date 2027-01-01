@@ -16,3 +16,7 @@ results/*/*
 *.egg-info/
 build/
 dist/
+# The built website and its reports
+_site/
+_lighthouse/
+.lighthouseci/

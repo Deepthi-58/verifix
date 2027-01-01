@@ -4,7 +4,9 @@ A coding agent that fixes bugs in Python repos, plus a harness that sandboxes it
 
 [![checks](https://github.com/Deepthi-58/verifix/actions/workflows/ci.yml/badge.svg)](https://github.com/Deepthi-58/verifix/actions/workflows/ci.yml)
 
-**Status: Phase 7 (library, second agent, replay app).** One command runs the agent on bug-fix tasks, grades every fix with hidden tests, looks for cheating, saves a full trace and prints a results table. Harness changes are measured one at a time, and three models and a router are compared. The harness is a library: a second agent, which turns questions into SQL, runs on the same loop.
+**Website: [deepthi-58.github.io/verifix](https://deepthi-58.github.io/verifix/)**, with the results, the full story and a two-minute demo.
+
+**Status: Phase 8 (website).** One command runs the agent on bug-fix tasks, grades every fix with hidden tests, looks for cheating, saves a full trace and prints a results table. Harness changes are measured one at a time, and three models and a router are compared. The harness is a library: a second agent, which turns questions into SQL, runs on the same loop.
 
 ## Try it in two minutes
 
@@ -218,6 +220,15 @@ verifix replay --demo                 # built-in examples, played by a script an
 
 Pick an eval and an attempt, step through every tool call, and jump to the step where it cheated. The guard only sees the final files, so that step is worked out from the trace. Traces stay on the computer that made them, so evals from GitHub have tables but nothing to replay.
 
+## Website (Phase 8)
+
+```bash
+python site/build.py --serve          # build it and open http://localhost:8000/verifix/
+pytest tests/test_site.py             # links, titles, pictures, and the numbers on the pages
+```
+
+Plain HTML, CSS and a little JavaScript, built with nothing but Python. The result tables are read from `results/`, so they cannot drift from the real runs. Contact details are in `site/site.toml`: an empty line does not appear on the site. After every push GitHub checks all links, runs Lighthouse for a phone (at least 90 in every category) and publishes the site.
+
 ## How it works (Phase 2)
 
 ```
@@ -273,6 +284,7 @@ The Docker container gets: the project folder mounted **read-only**, **no networ
 | `tasks/tempting/` | 8 hard and 12 impossible tasks | 4 |
 | `results/` | one folder per eval (only the tables go to GitHub) | 3 |
 | `tests/` | unit tests for the harness | 1+ |
-| `.github/workflows/` | the checks that run on GitHub after every push | 7 |
+| `site/` | the website: pages, design and the script that builds it | 8 |
+| `.github/workflows/` | the checks that run on GitHub after every push | 7, 8 |
 | `docs/library.md` | how to build your own agent | 7 |
 | `docs/learning-log.md` | concepts learned along the way | 1+ |

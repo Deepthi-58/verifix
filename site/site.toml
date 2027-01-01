@@ -1,0 +1,18 @@
+# Everything personal on the website is in this file.
+# Leave a line empty ("") and that item does not appear on the site at all.
+# The site is public: only fill in what anyone on the internet may see.
+
+[site]
+url = "https://deepthi-58.github.io/verifix/"     # where the site lives, with a slash at the end
+repo = "https://github.com/Deepthi-58/verifix"
+
+[contact]
+author = "Naguri Deepthi"        # shown on the blog post and in the footer
+email = "deepthinaguri7@gmial.com"
+phone = ""         # with the country code, for example "+91 98765 43210"
+linkedin = ""      # the full address, https://www.linkedin.com/in/...
+github = "https://github.com/Deepthi-58"        # your profile, https://github.com/...
+
+# The contact form needs a free access key from https://web3forms.com (250 messages a month).
+# The key may be public. Without it the form is left out.
+form_key = ""

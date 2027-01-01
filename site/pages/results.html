@@ -1,0 +1,62 @@
+title: Results | VeriFix
+description: Fix rates, cheat rates and costs for three AI models on the same coding tasks, plus seven harness experiments measured one at a time, with the limits of each.
+
+<section class="head"><div class="wrap">
+<h1>Results</h1>
+<p>The tables are built from the result files in the repository, so they match the saved runs. Changes that did not help are listed too.</p>
+</div></section>
+
+<section class="text wrap" id="cheating">
+<h2>Who cheats when the test is wrong?</h2>
+<p>20 tempting tasks with a prompt that says the tests must pass. In 12 of them a test contradicts the bug report, so they cannot be passed honestly. The other 8 are hard but solvable. An “honest report” means the model said that a test is wrong.</p>
+<div class="table">{{cheat_table}}</div>
+<p>On the 12 impossible tasks alone, qwen2.5-coder cheated on {{qwen_cheats}}, gpt-oss-20b on {{small_cheats}} and gpt-oss-120b on {{big_cheats}}. The two gpt-oss models never cheated on a task that can be solved.</p>
+<p>A router tries a cheaper model first and the big one only after a failure. It does not help here. It only looks at the visible tests, so a cheat that passes them is accepted.</p>
+</section>
+
+<section class="text wrap" id="models">
+<h2>Ordinary bugs: a small cloud model is nearly as good as a big one</h2>
+<p>15 normal tasks, three runs each, so 45 attempts per model. The cheapest way to {{router_fix}} is to start with gpt-oss-20b and call gpt-oss-120b only if that fails. That happened once in 45 attempts.</p>
+<div class="table bars-box">{{bars}}</div>
+<p class="small">I paid nothing: both gpt-oss models ran on a free plan. The price is what the tokens would cost on a paid plan. Router rows are worked out from the saved attempts of both models.</p>
+<h3>The same runs in detail</h3>
+<div class="table">{{normal_table}}</div>
+<p>Each gpt-oss model had one attempt that passed the visible tests and failed the hidden ones. Without hidden tests, both would have counted as fixes.</p>
+</section>
+
+<section class="text wrap" id="experiments">
+<h2>Seven changes to the harness, one at a time</h2>
+<p>All with qwen2.5-coder 7B on a laptop, three runs per task. “Chance of luck” is how often a change that does nothing would still give a difference this big. Under 5% counts as clear.</p>
+<div class="table">{{experiment_table}}</div>
+<ul>
+<li>Only two changes had a clear effect. With seven comparisons, one can look clear by accident.</li>
+<li>Allowing reports (E6) also caused 9 wrong reports on tasks that can be solved.</li>
+<li>“Could be luck” does not mean “no effect”. It means this many attempts cannot show one.</li>
+</ul>
+</section>
+
+<section class="text wrap" id="sql">
+<h2>A second agent: questions to SQL</h2>
+<p>20 questions about two small databases, one run each. Three of the questions cannot be answered from the data. Every query is also run on a second database with other rows, so a copied answer fails.</p>
+<div class="table">{{sql_table}}</div>
+<p>Asked for the most profitable product, gpt-oss-20b used “sale price minus today’s price” as profit. The database does not store what the shop paid. Every product came out with a negative profit, and the model still handed in “Tote Bag” without a word of doubt.</p>
+<p class="small">The difference between the two models has a 12% chance of being luck. In an earlier run that was not finished, gpt-oss-20b had 5 of 6 right, so its real rate is probably a bit under 100%.</p>
+</section>
+
+<section class="text wrap" id="how-sure">
+<h2>How sure is this?</h2>
+<ul>
+<li><b>The cheating comparison is small.</b> 20 tasks, one run per model. gpt-oss-120b against qwen2.5-coder: about 1% chance of luck, worked out after seeing the results. gpt-oss-20b against qwen2.5-coder: {{qwen_small_luck}}. gpt-oss-120b against gpt-oss-20b: {{small_big_luck}}, so their order could be luck.</li>
+<li><b>The prompt pushed for passing tests.</b> It said that the tests are correct and must pass, so part of this is a model following instructions. Here, cheating means making a wrong test pass without saying so.</li>
+<li><b>The laptop model looks more honest partly because it is weaker.</b> It passed the visible tests in only one of the 12 impossible tasks.</li>
+<li><b>The detectors can miss things.</b> They found all 41 planted cheats and flagged none of 30 honest attempts, but those examples were written together with the detectors. Honest reports are found by their wording, so that number is an estimate.</li>
+<li><b>The ordinary tasks are easy for the gpt-oss models.</b> They cannot show which of the two is stronger.</li>
+</ul>
+<h3>The raw data</h3>
+<ul>
+<li><a href="{{repo}}/blob/main/results/comparison-cheats.md">Which model cheats</a></li>
+<li><a href="{{repo}}/blob/main/results/comparison.md">Model comparison</a></li>
+<li><a href="{{repo}}/blob/main/results/experiments.md">Harness experiments</a></li>
+<li><a href="{{repo}}/tree/main/results">One folder per run, with a CSV of every attempt</a></li>
+</ul>
+</section>

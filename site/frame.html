@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+{{robots}}
+<script>document.documentElement.className = "js"</script>
+<link rel="canonical" href="{{canonical}}">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{canonical}}">
+<meta property="og:image" content="{{site_url}}img/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f7cdc8">
+<link rel="icon" href="{{base}}favicon.svg" type="image/svg+xml">
+<link rel="icon" href="{{base}}favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="{{base}}apple-touch-icon.png">
+<link rel="preload" href="{{base}}fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{base}}style.css">
+<script src="{{base}}script.js" defer></script>
+</head>
+<body class="page-{{page}}">
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+<div class="wrap">
+<a class="logo" href="{{base}}" aria-label="VeriFix, home"><svg viewBox="0 0 34 22" width="34" height="22" aria-hidden="true"><g fill="none" stroke="#a82840" stroke-width="1.6"><ellipse cx="8" cy="5.5" rx="6.6" ry="4.2"/><ellipse cx="26" cy="5.5" rx="6.6" ry="4.2"/><ellipse cx="8" cy="16.5" rx="6.6" ry="4.2"/></g><ellipse cx="26" cy="16.5" rx="7.4" ry="5" fill="#222527"/></svg><span>VeriFix</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><ul>{{nav}}<li><a href="{{repo}}">GitHub</a></li></ul></nav>
+</div>
+</header>
+<main id="main">
+{{body}}
+</main>
+<footer>
+<div class="wrap">
+<p><a class="logo" href="{{base}}">VeriFix</a>An evaluation harness that catches coding agents when they cheat on tests.</p>
+<ul>{{foot}}<li><a href="{{repo}}">Code on GitHub</a></li></ul>
+<p class="copy">© <span id="year">{{year}}</span> {{owner}}</p>
+</div>
+</footer>
+</body>
+</html>

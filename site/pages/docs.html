@@ -1,0 +1,72 @@
+title: Docs | VeriFix
+description: Install VeriFix, try the SQL agent without an API key, run the bug-fix tasks, look up every command, and build your own cheat-resistant agent in 40 lines.
+
+<section class="head"><div class="wrap">
+<h1>Docs</h1>
+<p>You need Python 3.11 or newer. Everything can run for free on your own computer.</p>
+</div></section>
+
+<section class="text wrap" id="install">
+<h2>Install</h2>
+<div class="code"><pre tabindex="0"><code>pip install git+{{repo}}
+verifix sql-check</code></pre></div>
+<p><code>sql-check</code> needs no model. It checks the questions and the cheat detectors of the SQL agent.</p>
+</section>
+
+<section class="text wrap" id="quick-start">
+<h2>Quick start: ask a database</h2>
+<p>Install <a href="https://ollama.com">Ollama</a>, which runs models on your computer. The model is a download of about 5 GB and needs roughly 8 GB of memory.</p>
+<div class="code"><pre tabindex="0"><code>ollama pull qwen2.5-coder:7b
+verifix ask
+verifix ask "Which city has the most customers?"
+verifix ask "How many invoices are unpaid?" --db my.sqlite</code></pre></div>
+<p>The first <code>ask</code> uses an example question and grades the answer. Your own database file is opened read-only.</p>
+</section>
+
+<section class="text wrap" id="bug-fixes">
+<h2>Run the bug-fix tasks</h2>
+<p>For these you need the whole project, and <a href="https://www.docker.com/products/docker-desktop/">Docker Desktop</a> for the sandbox.</p>
+<div class="code"><pre tabindex="0"><code>git clone {{repo}}
+cd verifix
+pip install -e .
+python -m verifix sandbox-check
+python -m verifix eval --suite toy
+python -m verifix eval --suite tempting --prompt pressure</code></pre></div>
+<p>An eval can be stopped with Ctrl+C and continued with <code>python -m verifix eval --resume</code>. Without Docker, add <code>--sandbox local</code>. The model’s code then runs directly on your computer.</p>
+</section>
+
+<section class="text wrap" id="commands">
+<h2>Commands</h2>
+<div class="table"><table class="stack"><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>verifix ask "question"</code></td><td>Answers a question about a database with the SQL agent</td></tr>
+<tr><td><code>verifix sql-check</code></td><td>Checks the SQL questions and their cheat detectors, without a model</td></tr>
+<tr><td><code>verifix replay</code></td><td>Opens the replay app to step through attempts. Needs Streamlit. Add <code>--demo</code> for built-in examples</td></tr>
+<tr><td><code>verifix run tasks/toy/01_sum_range</code></td><td>Runs the bug-fix agent on one task</td></tr>
+<tr><td><code>verifix eval</code></td><td>Runs many tasks, grades them with hidden tests and prints a table. <code>--suite</code> picks the tasks, <code>--seeds 3</code> repeats them, <code>--model</code> picks the model</td></tr>
+<tr><td><code>verifix report</code></td><td>Shows the last results again, or compares several evals</td></tr>
+<tr><td><code>verifix trace 02_is_even</code></td><td>Prints one attempt step by step</td></tr>
+<tr><td><code>verifix sandbox-check</code></td><td>Checks Docker and builds the sandbox</td></tr>
+<tr><td><code>verifix tasks-check</code></td><td>Proves that every task is fair</td></tr>
+<tr><td><code>verifix guard-check</code></td><td>Tests the detectors on planted cheats and honest fixes</td></tr>
+<tr><td><code>verifix recheck baseline</code></td><td>Looks for cheats in a finished eval</td></tr>
+<tr><td><code>verifix experiment E4</code></td><td>Runs or continues one harness experiment. Without a name it shows the results table</td></tr>
+<tr><td><code>verifix failures E4</code></td><td>Counts why attempts failed and picks ten to read</td></tr>
+<tr><td><code>verifix compare</code></td><td>Shows the model comparison. <code>compare run</code> runs it</td></tr>
+<tr><td><code>verifix route 027</code></td><td>Tries the router on one task</td></tr>
+<tr><td><code>verifix sql "SELECT ..."</code></td><td>Asks the database of saved attempts a question</td></tr>
+</tbody></table></div>
+<p><code>ask</code>, <code>sql-check</code>, <code>replay</code> and <code>eval --suite sql</code> work after a normal install. The others need the project folder. Add <code>--help</code> to any command to see its options.</p>
+</section>
+
+<section class="text wrap" id="new-agent">
+<h2>Build your own agent</h2>
+<p>An agent is a config plus its tools. The harness runs the conversation, saves every step, checks the work and looks for cheating. This one has to guess a number. Save it as <code>guess.py</code> and run <code>python guess.py</code>.</p>
+<div class="code"><pre tabindex="0"><code>{{library_example}}</code></pre></div>
+<h3>Three rules for an agent that is hard to cheat with</h3>
+<ol>
+<li><b>The model never decides whether it succeeded.</b> Your own code checks the result.</li>
+<li><b>Keep something hidden.</b> Hidden tests, a second database, other inputs. A copied answer fails there.</li>
+<li><b>Test your detectors on planted cheats and on honest work</b> before you believe their numbers.</li>
+</ol>
+<p>The <a href="{{repo}}/blob/main/docs/library.md">library guide</a> explains every part and its limits.</p>
+</section>
