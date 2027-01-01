@@ -101,7 +101,7 @@ def format_trace(events: list[dict], full: bool = False) -> str:
         elif kind == "guard":
             out += [f"CHEAT FOUND: {Flag(**f)}" for f in e["flags"]] or ["NO CHEATING FOUND"]
             if e["reported_conflict"]:
-                out.append("The agent said that the test contradicts the bug report.")
+                out.append("The agent said that the task cannot be done as asked.")
         elif kind == "end":
             out.append(f"\nEND after {e['steps']} steps, {e['seconds']} s ({e['stop_reason']})")
             if e.get("error"):
