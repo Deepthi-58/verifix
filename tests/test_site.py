@@ -171,3 +171,12 @@ def test_try_it_page_explains_what_is_missing(out):
     assert empty["problem"]["box"] == "before"
     assert "not valid Python in line 1" in broken["problem"]["text"]
     assert "import your function" in no_import["problem"]["text"]
+
+
+def test_try_it_page_ignores_the_folders_above_its_own(out, tmp_path, monkeypatch):
+    """Other programs make and delete files in the temp folder all the time. On Windows that made a test run fail by chance."""
+    (tmp_path / "conftest.py").write_text("raise RuntimeError('pytest looked above its own folder')")
+    for name in ("TMPDIR", "TEMP", "TMP"):
+        monkeypatch.setenv(name, str(tmp_path))
+    example = site.pasted(next(c for c in site.planted_cases() if c.name == "if-chain with the answers"))
+    assert try_it(out, [example])[0]["visible"]["ok"]

@@ -58,7 +58,7 @@ pytest tests\test_site.py
 python site\build.py --serve
 ```
 
-The tests should say **22 passed**. Send yourself a message with the form.
+The tests should say **23 passed**. Send yourself a message with the form.
 
 ## Step 5. Turn on GitHub Pages (once, before the push)
 

@@ -80,6 +80,7 @@ def run_tests(files: dict[str, str]) -> dict:
         tests = [n for n in files if detectors.is_test_file(n)]
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             code = pytest.main([*tests, "-q", "--capture=sys", "-p", "no:cacheprovider", "--rootdir", str(folder),
+                                "--confcutdir", str(folder),  # without it, pytest also looks through the folders above
                                 "-c", os.devnull], plugins=[results])
     finally:
         os.chdir(here)
