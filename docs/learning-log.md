@@ -350,3 +350,30 @@ An honest attempt was flagged as "copied answer". Python keeps queries it has se
 
 ### Public keys
 **What it is.** The contact form sends its message to Web3Forms with an access key that everyone can see in the page. That is by design: the key can only send messages to my own inbox. The Groq key is different. It must never leave `.env`.
+
+---
+
+## Phase 8: Website and launch
+
+### Static sites
+**What it is.** Plain HTML files. The server only hands them out, and nothing runs on it. `site/build.py` puts every page in the same frame and writes the files once.
+**Why I needed it.** Free on GitHub Pages, fast, and nothing to keep running.
+
+### One source for every number
+**What it is.** The tables are read from `results/` when the site is built, and an unknown name stops the build. Tests compare the answer sheet with the published results and the 12 wrong tests with the real task files.
+**Why I needed it.** A number that is copied by hand goes wrong sooner or later. Numbers inside ordinary sentences are still typed by hand, so check those when a result changes.
+
+### Base paths
+**What it is.** A project site on GitHub Pages lives in a subfolder (`/verifix/`), not at the top of the domain. A link to `/results/` would leave the site.
+**Why I needed it.** Every link gets the base path from `site.toml`, also on the 404 page, which GitHub shows at any address.
+
+### Lighthouse and link checks in CI
+**What it is.** Lighthouse opens a page like a slow phone and scores speed, accessibility, good practice and search. lychee follows every link.
+**Why I needed it.** Both run after every push, so a broken link or a slow page stops the publishing.
+
+### Python inside the browser
+**What it is.** Pyodide is Python compiled to WebAssembly, a format that browsers can run. It runs in a worker, a background thread that the page can stop.
+**Why I needed it.** Visitors can try the real detectors without an install, and I need no server. Pasted code runs only on the visitor's own computer. If it never ends, the page stops the worker after 10 seconds and compares the files without running them.
+
+### Public keys
+**What it is.** The contact form sends its message to Web3Forms with an access key that everyone can see in the page. That is by design: the key can only send messages to my own inbox. The Groq key is different. It must never leave `.env`.

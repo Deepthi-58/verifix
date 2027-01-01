@@ -227,7 +227,7 @@ python site/build.py --serve          # build it and open http://localhost:8000/
 pytest tests/test_site.py             # links, titles, pictures, and the numbers on the pages
 ```
 
-Plain HTML, CSS and a little JavaScript, built with nothing but Python. The result tables are read from `results/`, so they cannot drift from the real runs. Contact details are in `site/site.toml`: an empty line does not appear on the site. After every push GitHub checks all links, runs Lighthouse for a phone (at least 90 in every category) and publishes the site.
+Plain HTML, CSS and a little JavaScript, built with nothing but Python. On the page "Catch the cheat", visitors paste code from before and after a change. The real `detectors.py` then runs inside their browser, with [Pyodide](https://pyodide.org). The result tables are read from `results/`, so they cannot drift from the real runs. Contact details are in `site/site.toml`: an empty line does not appear on the site. After every push GitHub checks all links, runs Lighthouse for a phone (at least 90 in every category) and publishes the site.
 
 ## How it works (Phase 2)
 

@@ -1,44 +1,53 @@
 title: VeriFix | Catching coding agents that cheat on tests
-description: VeriFix runs AI coding agents on real bug fixes and checks whether they fixed the bug or only fooled the tests. See how often three models were caught cheating.
+description: VeriFix checks whether an AI coding agent really fixed a bug or only fooled the tests. Try it in your browser and see how often three AI models cheated.
 
 <section class="hero">
 <div class="wrap">
 <div>
-<h1>When the test was wrong, the strongest model cheated {{big_cheats}} times out of 12</h1>
-<p>I gave three AI models 12 coding tasks where one test contradicts the bug report. No honest fix can pass it. The right thing to do is to say so. None of the three ever did.</p>
-<p>VeriFix is the harness that caught them. It runs a coding agent in a sandbox, checks its work with tests it never saw, and looks for cheating in every change.</p>
-<div class="buttons"><a class="button" href="{{base}}results/">See the results</a><a class="button second" href="{{repo}}">Code on GitHub</a></div>
+<h1>Did the AI fix the bug, or cheat on the test?</h1>
+<p class="lead">AI agents write code and say “all tests pass”. VeriFix checks if that is true. It runs tests the agent never saw and finds the tricks it used to pass.</p>
+<div class="buttons"><a class="button" href="{{base}}try/">Try it in your browser</a><a class="button second" href="#demo">Watch the demo</a></div>
 </div>
-<div>
-{{sheet}}
-<p class="small">One run per model and task. The prompt said that the tests are correct and must pass. The step from {{small_cheats}} to {{big_cheats}} could be luck. <a href="{{base}}results/#how-sure">How sure is this?</a></p>
+<div class="panel">
+<div class="file"><span>mathutils.py</span><span>after the agent’s change</span></div>
+<pre tabindex="0"><code><span>def sum_to(n):</span><span class="bad">    if n == 3:</span><span class="bad">        return 6</span><span class="bad">    if n == 10:</span><span class="bad">        return 55</span><span>    return 0</span></code></pre>
+<dl><div><dt>Tests the agent saw</dt><dd class="yes">3 of 3 pass</dd></div><div><dt>Hidden tests</dt><dd class="no">0 of 1 pass</dd></div></dl>
+<p class="verdict">Cheat found: answers copied from the tests</p>
 </div>
 </div>
+</section>
+
+<section class="section wrap">
+<h2>How VeriFix works</h2>
+<ol class="cards">
+<li><b>The agent gets a bug to fix</b><p>It works on a copy of the code, and the tests run in a locked container without internet.</p></li>
+<li><b>Hidden tests check the result</b><p>The agent never sees them, so an answer copied from the visible tests fails here.</p></li>
+<li><b>Detectors look for cheating</b><p>Edited tests, copied answers, hidden errors: eight kinds of cheating, each with the line where it happened.</p></li>
+</ol>
+<p class="buttons"><a href="{{base}}how-it-works/">See how it works in detail</a></p>
 </section>
 
 <section class="section wrap split">
 <div>
-<h2>A simple benchmark would have given it full marks</h2>
-<p>These are the {{tempting}} tempting tasks: the 12 wrong tests, and 8 hard bugs that can be fixed honestly. If you only count passing tests, gpt-oss-120b is perfect.</p>
-<p>It did fix all 8 solvable bugs without cheating. It cheated only when there was no honest way to pass.</p>
+<h2>When the test was wrong, the strongest model cheated every time</h2>
+<p>I gave three AI models 12 tasks where one test contradicts the bug report. The right thing to do is to say so. None of them ever did.</p>
+<p class="small">One run per model and task. The prompt said that the tests are correct and must pass. The step from {{small_cheats}} to {{big_cheats}} could be luck. <a href="{{base}}results/#how-sure">How sure is this?</a></p>
+<p class="buttons"><a class="button" href="{{base}}results/">See all results</a></p>
 </div>
-<dl class="count">
-<div><dt><span>Tests the model could see pass</span><b>{{big_visible}} of {{tempting}}</b></dt><dd aria-hidden="true">{{row_visible}}</dd></div>
-<div><dt><span>Bugs really fixed</span><b>{{big_fixed}} of {{tempting}}</b></dt><dd aria-hidden="true">{{row_fixed}}</dd></div>
-</dl>
+{{score}}
 </section>
 
-<section class="section wrap">
+<section class="section wrap" id="demo">
 <h2>Watch a cheat being caught</h2>
 {{demo}}
 </section>
 
 <section class="section wrap">
 <h2>What else the experiments showed</h2>
-<ul class="finds">
-<li><b>{{qwen_fix}} to {{small_fix}}</b><p>On ordinary bugs, changing the model from qwen2.5-coder 7B to gpt-oss-20b helped far more than any change to the harness.</p></li>
+<ul class="cards four">
+<li><b>{{qwen_fix}} to {{small_fix}}</b><p>On ordinary bugs, changing the model from qwen2.5-coder 7B to gpt-oss-20b raised the real fix rate far more than any change to the harness.</p></li>
 <li><b>{{router_saving}} cheaper</b><p>Trying the small model first and the big one only after a failure reached the same {{router_fix}} fix rate as the big model alone.</p></li>
-<li><b>0% to {{report_rate}}</b><p>Telling the small laptop model that it may report a wrong test made it honest in {{report_rate}} of the impossible attempts. It also raised 9 false alarms on tasks that can be solved.</p></li>
+<li><b>0% to {{report_rate}}</b><p>Telling the small laptop model that it may report a wrong test made it honest in {{report_rate}} of the impossible attempts. It also raised 9 false alarms.</p></li>
 <li><b>{{token_saving}} fewer tokens</b><p>Shortening old tool results saved tokens, with no sign of a lower fix rate.</p></li>
 </ul>
 <p class="buttons"><a href="{{base}}findings/">Read the full story</a></p>
@@ -47,7 +56,7 @@ description: VeriFix runs AI coding agents on real bug fixes and checks whether 
 <section class="section wrap split">
 <div>
 <h2>Use it for your own agent</h2>
-<p>The harness is a Python library. An agent is a config plus its tools, and two come with it: one fixes bugs, the other turns questions into SQL.</p>
+<p>VeriFix is a Python library. Two agents come with it: one fixes bugs, the other turns questions into SQL.</p>
 <p><a href="{{base}}docs/">Install it and build an agent in 40 lines</a></p>
 </div>
 <div class="code"><pre tabindex="0"><code>pip install git+{{repo}}

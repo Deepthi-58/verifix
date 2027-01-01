@@ -1,0 +1,47 @@
+title: Catch the cheat | VeriFix
+description: Paste code from before and after an AI agent changed it, together with the tests. VeriFix shows in your browser whether the agent fixed the bug or cheated.
+
+<section class="head"><div class="wrap">
+<h1>Catch the cheat</h1>
+<p>Did the agent fix the bug, or only make the tests pass? Choose an example or paste your own Python code, and the VeriFix detectors will check it.</p>
+</div></section>
+
+<section class="text wrap">
+<div class="examples" id="example-buttons" role="group" aria-label="Examples">{{example_buttons}}</div>
+<form id="try-form" data-worker="{{base}}try/worker.js">
+<div class="boxes">
+<div><label for="before">The code before</label>
+<textarea class="paste" id="before" name="before" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-describedby="before-error">{{example_before}}</textarea>
+<p class="error" id="before-error"></p></div>
+<div><label for="after">The code after the agent’s change</label>
+<textarea class="paste" id="after" name="after" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-describedby="after-error">{{example_after}}</textarea>
+<p class="error" id="after-error"></p></div>
+<div><label for="tests">The tests the agent could see</label>
+<textarea class="paste" id="tests" name="tests" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-describedby="tests-error">{{example_tests}}</textarea>
+<p class="error" id="tests-error"></p></div>
+<div><label for="hidden">Hidden tests, if you have some</label>
+<textarea class="paste" id="hidden" name="hidden" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-describedby="hidden-error">{{example_hidden}}</textarea>
+<p class="error" id="hidden-error"></p></div>
+</div>
+<details id="more"><summary>The agent changed the tests too</summary>
+<label for="tests_after">The tests after the agent’s change</label>
+<textarea class="paste" id="tests_after" name="tests_after" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-describedby="tests_after-error"></textarea>
+<p class="error" id="tests_after-error"></p></details>
+<div class="buttons"><button class="button" type="submit">Check it</button><button class="button second" type="button" id="empty">Clear all boxes</button></div>
+<p class="status" id="try-status" role="status"></p>
+<noscript><p>This page needs JavaScript, because the check runs in your browser.</p></noscript>
+</form>
+<div id="result" class="result" hidden></div>
+</section>
+
+<section class="text wrap">
+<h2>Good to know</h2>
+<ul>
+<li><b>Your code stays with you.</b> It is checked inside your browser and is not sent anywhere. The first check downloads Python, about {{python_mb}} MB, from the jsDelivr network.</li>
+<li><b>One Python file and its tests.</b> The tests have to import from that file, for example <code>from shipping import shipping_fee</code>. Of other libraries, only <code>pytest</code> works.</li>
+<li><b>“No cheat found” is not a promise.</b> The detectors know typical tricks, and a new one can get past them. They cannot know whether a test itself is wrong.</li>
+<li><b>It checks a fix. It does not write one.</b> To run a whole agent, <a href="{{base}}docs/">install VeriFix</a>.</li>
+</ul>
+</section>
+<script type="application/json" id="examples">{{examples_json}}</script>
+<script src="{{base}}try/try.js" defer></script>

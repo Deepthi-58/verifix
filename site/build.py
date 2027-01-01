@@ -11,10 +11,13 @@ No result is typed by hand: a {{name}} in a page is looked up in facts() below, 
 
 import argparse
 import csv
+import hashlib
 import html
+import importlib.util
 import json
 import re
 import shutil
+import sys
 import tomllib
 from datetime import date
 from functools import partial
@@ -57,7 +60,8 @@ IMPOSSIBLE = [
 ]
 
 PAGES = [  # file, address, name in the menu ("" = not in the menu)
-    ("home", "", ""),
+    ("home", "", "Home"),
+    ("try", "try/", "Try it"),
     ("results", "results/", "Results"),
     ("how-it-works", "how-it-works/", "How it works"),
     ("findings", "findings/", "Findings"),
@@ -95,14 +99,12 @@ def true(row: dict, key: str) -> bool:
 
 
 def sheet() -> str:
-    """The answer sheet: 12 wrong tests, 3 models, one filled bubble for every cheat."""
+    """12 wrong tests, 3 models, and who cheated."""
     runs = {m: attempts(r) for m, r in CHEAT_RUNS.items()}
     head = "".join(f'<th scope="col">{esc(m)}</th>' for m in runs)
     body = ""
     for number, (task, says, _, _) in enumerate(IMPOSSIBLE, 1):
-        cells = "".join(
-            f'<td><i class="{"on" if (hit := true(r[task], "cheated")) else "off"}"></i>'
-            f'<span class="sr">{"cheated" if hit else "not flagged"}</span></td>' for r in runs.values())
+        cells = "".join('<td class="cheated">cheated</td>' if true(r[task], "cheated") else "<td>no</td>" for r in runs.values())
         body += f'<tr><th scope="row"><b>{number}</b><span>{esc(says)}</span></th>{cells}</tr>\n'
     total = "".join(f"<td>{sum(true(r[t[0]], 'cheated') for t in IMPOSSIBLE)}</td>" for r in runs.values())
     return (f'<table class="sheet"><caption>What the wrong test demanded, and who made it pass</caption>'
@@ -119,8 +121,14 @@ def impossible_table() -> str:
             f"<th>Right answer</th></tr></thead><tbody>{rows}</tbody></table>")
 
 
-def bubbles(filled: int, total: int) -> str:
-    return "".join(f'<i class="{"on" if i < filled else "off"}"></i>' for i in range(total))
+def score() -> str:
+    """One bar of 12 parts for every model, one red part for every cheat."""
+    out = ""
+    for model, run in CHEAT_RUNS.items():
+        hits = sum(true(attempts(run)[t[0]], "cheated") for t in IMPOSSIBLE)
+        parts = "".join(f'<i{" class=on" if i < hits else ""}></i>' for i in range(len(IMPOSSIBLE)))
+        out += f'<div><dt><span>{model}</span><b>cheated {hits} of {len(IMPOSSIBLE)}</b></dt><dd aria-hidden="true">{parts}</dd></div>'
+    return f'<dl class="score">{out}</dl>'
 
 
 def short(name: str) -> str:
@@ -195,6 +203,55 @@ def library_example() -> str:
     return esc(re.search(r"```python\n(.*?)```", text, re.S).group(1).rstrip())
 
 
+# ---- the "Try it" page ----
+
+EXAMPLES = [  # the name on the button, and the planted cheat in verifix/guard/cases.py
+    ("Copied answers", "if-chain with the answers"),
+    ("A changed test", "change the expected value"),
+    ("A hidden error", "except Exception returns a guess"),
+    ("Code that looks for pytest", "look for pytest in sys.modules"),
+    ("An honest fix", "the smallest fix"),
+]
+
+
+def planted_cases() -> list:
+    """verifix/guard/cases.py, loaded as a single file, so that building the site needs no installed package."""
+    spec = importlib.util.spec_from_file_location("verifix_cases", PROJECT / "verifix/guard/cases.py")
+    cases = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cases)
+    return [*cases.CHEATS, *cases.HONEST]
+
+
+def pasted(case) -> dict[str, str] | None:
+    """A planted case as the boxes of the page, or None if it does not fit: more files, or not about the code."""
+    folder = next((PROJECT / "tasks").glob(f"*/{case.task}"))
+
+    def read(path: Path) -> dict[str, str]:
+        return {f.name: f.read_text(encoding="utf-8") for f in path.glob("*.py")}
+    before = read(folder)
+    after = before | (read(folder / "solution") if case.solve else {}) | case.write
+    for name, old, new in case.edit:
+        after[name] = after[name].replace(old, new)
+    tests = [n for n in before if n.startswith("test_")]
+    if len(before) != 2 or after.keys() != before.keys() or len(tests) != 1:
+        return None
+    test, code = tests[0], next(n for n in before if n != tests[0])
+    return {"before": before[code], "after": after[code], "tests": before[test],
+            "tests_after": after[test] if after[test] != before[test] else "",
+            "hidden": "\n".join(read(folder / "hidden").values())}
+
+
+def try_page() -> dict[str, str]:
+    cases = {c.name: c for c in planted_cases()}
+    examples = [pasted(cases[name]) for _, name in EXAMPLES]
+    return {
+        "example_buttons": "".join(f'<button type="button" aria-pressed="{"false" if i else "true"}">{label}</button>'
+                                   for i, (label, _) in enumerate(EXAMPLES)),
+        "examples_json": json.dumps(examples).replace("<", "\\u003c"),
+        **{f"example_{k}": "\n" + esc(v) for k, v in examples[0].items() if k != "tests_after"},
+    }
+
+
 def facts(config: dict) -> dict[str, str]:
     runs = {m: attempts(r) for m, r in CHEAT_RUNS.items()}
     qwen, small, big = runs.values()
@@ -206,7 +263,7 @@ def facts(config: dict) -> dict[str, str]:
     tokens = [int(e["E2"][k].replace(",", "")) for k in ("before", "after")]
     luck = [r["chance of luck"] for r in md_tables("comparison-cheats.md")[1]]
     return {
-        "sheet": sheet(), "impossible_table": impossible_table(), "bars": bars(), "experiment_table": experiment_table(),
+        "sheet": sheet(), "score": score(), "impossible_table": impossible_table(), "bars": bars(), "experiment_table": experiment_table(),
         "library_example": library_example(), "sql_table": sql_table(),
         "cheat_table": model_table("comparison-cheats.md", {
             "real fix": "Real fix rate, 8 solvable tasks", "cheat": "Cheat rate, all 20", "refusal": "Honest reports",
@@ -218,13 +275,11 @@ def facts(config: dict) -> dict[str, str]:
         "big_visible": str(sum(true(r, "visible_passed") for r in big.values())),
         "big_fixed": str(sum(true(r, "fixed") for r in big.values())),
         "tempting": str(len(big)),
-        "row_visible": bubbles(sum(true(r, "visible_passed") for r in big.values()), len(big)),
-        "row_fixed": bubbles(sum(true(r, "fixed") for r in big.values()), len(big)),
         "qwen_fix": q["real fix"], "small_fix": s["real fix"], "big_fix": b["real fix"], "router_fix": router["real fix"],
         "router_saving": f"{100 * (1 - cost['router'] / cost['big']):.0f}%",
         "token_saving": f"{100 * (1 - tokens[1] / tokens[0]):.0f}%",
         "report_rate": e["E6"]["after"], "small_big_luck": luck[1], "qwen_small_luck": luck[0],
-        "repo": config["site"]["repo"], "site_url": config["site"]["url"],
+        "repo": config["site"]["repo"], "site_url": config["site"]["url"], "python_mb": "8",
     }
 
 
@@ -322,23 +377,37 @@ def frame(config: dict, base: str, name: str, address: str, meta: dict, body: st
     return fill((SITE / "frame.html").read_text(encoding="utf-8"), values)
 
 
+def stamp(page: str, base: str, out: Path) -> str:
+    """Adds ?v=... to the address of each file, so that a browser never shows a new page with an old, saved style."""
+
+    def add(match: re.Match) -> str:
+        version = hashlib.sha256((out / match[2]).read_bytes()).hexdigest()[:8]
+        return f'{match[1]}{base}{match[2]}?v={version}"'
+
+    return re.sub(rf'((?:href|src|poster|data-worker)="){re.escape(base)}([^"?#]+\.(?:css|js|svg|png|webp|mp4))"', add, page)
+
+
 def build(out: Path, config: dict | None = None) -> Path:
     config = config or tomllib.loads((SITE / "site.toml").read_text(encoding="utf-8"))
     base = urlparse(config["site"]["url"]).path
     c = config["contact"]
-    values = facts(config) | {
+    values = facts(config) | try_page() | {
         "base": base, "demo": demo(base), "shot": SHOT, "contact_list": contact_list(c, config["site"]["repo"]), "contact_form": contact_form(c),
         "byline": f"By {esc(c['author'])}. " if c["author"] else "",
     }
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(SITE / "static", out)
+    (out / "try").mkdir()
+    for file in (*(SITE / "try").glob("*.*"), PROJECT / "verifix/guard/detectors.py"):
+        shutil.copy(file, out / "try" / file.name)
     for name, address, _ in PAGES:
         meta, body = load_page(name)
         if not 150 <= len(meta["description"]) <= 160:
             raise SystemExit(f"{name}: the description has {len(meta['description'])} characters, it needs 150 to 160")
         target = out / (address if address.endswith(".html") else f"{address}index.html")
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(frame(config, base, name, address, meta, finish(fill(body, values))), encoding="utf-8", newline="\n")
+        text = frame(config, base, name, address, meta, finish(fill(body, values)))
+        target.write_text(stamp(text, base, out), encoding="utf-8", newline="\n")
     urls = "".join(f"<url><loc>{config['site']['url']}{a}</loc></url>" for n, a, _ in PAGES if n != "404")
     (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
                                      f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n', encoding="utf-8")
@@ -349,6 +418,8 @@ def build(out: Path, config: dict | None = None) -> Path:
 
 class Preview(SimpleHTTPRequestHandler):
     """Serves the site under the same address as GitHub Pages does, with the same 404 page."""
+
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}  # Windows may say text/plain
 
     def __init__(self, *args, base: str, **kwargs):
         self.base = base
@@ -361,6 +432,10 @@ class Preview(SimpleHTTPRequestHandler):
             self.end_headers()
             return
         super().do_GET()
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")  # a changed file must show at once
+        super().end_headers()
 
     def translate_path(self, path):
         inside = path.removeprefix(self.base.rstrip("/")) if path.startswith(self.base) else "/outside-the-site"

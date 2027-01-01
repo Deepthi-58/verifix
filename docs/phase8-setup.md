@@ -5,10 +5,13 @@ Use **Command Prompt (cmd)** and run one line at a time. Everything is free.
 ## Step 1. Copy the new files into your project
 
 ```cmd
-mkdir C:\Users\LENOVO\Downloads\phase8-unzip
-tar -xf C:\Users\LENOVO\Downloads\verifix-phase8.zip -C C:\Users\LENOVO\Downloads\phase8-unzip
-xcopy C:\Users\LENOVO\Downloads\phase8-unzip\verifix C:\Users\LENOVO\Downloads\verifix-phase1\verifix /E /Y
+mkdir C:\Users\LENOVO\Downloads\phase8-final
+tar -xf C:\Users\LENOVO\Downloads\verifix-phase8-final.zip -C C:\Users\LENOVO\Downloads\phase8-final
+xcopy C:\Users\LENOVO\Downloads\phase8-final\verifix C:\Users\LENOVO\Downloads\verifix-phase1\verifix /E /Y
+del C:\Users\LENOVO\Downloads\verifix-phase1\verifix\site\static\fonts\archivo*
 ```
+
+The last line deletes a font that only the first design used. "Could Not Find" is fine: then it was not there.
 
 `progress-notes.md`, `learning-log.md` and your `results` folder are not in the zip, so they are safe.
 
@@ -21,15 +24,16 @@ python site\build.py --serve
 ```
 
 Open http://localhost:8000/verifix/ and click around. Press Ctrl+C in Command Prompt to stop.
+Try the page **Try it** too: choose an example and press **Check it**. The first check takes a few seconds and needs the internet.
 To see the phone version, press F12 in Chrome, then Ctrl+Shift+M.
 
-## Step 3. Fill in your contact details
+## Step 3. Change your contact details (optional)
 
 ```cmd
 notepad site\site.toml
 ```
 
-Write only what anyone on the internet may see. An empty line (`""`) does not appear on the site.
+Your name, email and GitHub are already filled in. Write only what anyone on the internet may see. An empty line (`""`) does not appear on the site.
 
 | Line | Example |
 | --- | --- |
@@ -54,7 +58,7 @@ pytest tests\test_site.py
 python site\build.py --serve
 ```
 
-The tests should say **19 passed**. Send yourself a message with the form.
+The tests should say **22 passed**. Send yourself a message with the form.
 
 ## Step 5. Turn on GitHub Pages (once, before the push)
 
@@ -83,7 +87,7 @@ Open the **Actions** tab. When the run called **site** is green, your site is li
 
 ## Step 7. Check the live site on your phone
 
-Open the site on your phone. Try the menu, tap your email and phone number, send a message with the form, and open
+Open the site on your phone. Try the menu, tap your email address, and open
 https://deepthi-58.github.io/verifix/wrong to see the "no page here" page.
 
 ## If something goes wrong

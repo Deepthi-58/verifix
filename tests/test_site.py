@@ -3,7 +3,10 @@
 import copy
 import importlib.util
 import json
+import os
 import re
+import subprocess
+import sys
 import tomllib
 from datetime import date
 from html.parser import HTMLParser
@@ -53,12 +56,21 @@ def pages(out):
 
 
 def test_every_page_has_its_own_title_and_description(pages):
-    assert len(pages) == 7
+    assert len(pages) == 8
     titles = [re.search("<title>(.*?)</title>", t)[1] for t in pages.values()]
     descriptions = [next(a["content"] for a in Page(t).all("meta") if a.get("name") == "description") for t in pages.values()]
-    assert len(set(titles)) == len(set(descriptions)) == 7
+    assert len(set(titles)) == len(set(descriptions)) == 8
     assert all("VeriFix" in t for t in titles)
     assert all(150 <= len(d) <= 160 for d in descriptions)
+
+
+def test_a_changed_style_gets_a_new_address(tmp_path):
+    (tmp_path / "style.css").write_text("a")
+    link = f'<link href="{BASE}style.css"><a href="{BASE}try/">'
+    first = site.stamp(link, BASE, tmp_path)
+    (tmp_path / "style.css").write_text("b")
+    assert "style.css?v=" in first != site.stamp(link, BASE, tmp_path)
+    assert first.endswith(f'<a href="{BASE}try/">')
 
 
 def test_every_link_and_file_on_the_site_exists(out, pages):
@@ -69,6 +81,7 @@ def test_every_link_and_file_on_the_site_exists(out, pages):
                 if not url or url.startswith(("https://", "mailto:", "tel:")):
                     continue
                 path, _, anchor = url.partition("#")
+                path = path.partition("?")[0]
                 target = name
                 if path:
                     assert path.startswith(BASE), f"{name}: {url}"
@@ -122,3 +135,39 @@ def test_the_answer_sheet_agrees_with_the_published_cheat_rates():
         assert published[model] == f"{100 * sum(site.true(r, 'cheated') for r in rows) / len(rows):.0f}%"
     facts = site.facts(CONFIG)
     assert (facts["qwen_cheats"], facts["small_cheats"], facts["big_cheats"]) == ("1", "9", "12")
+
+
+RUN_CASES = """
+import json, sys
+import check
+for given, run in json.load(sys.stdin):
+    print(check.answer(json.dumps(given), run))
+"""
+
+
+def try_it(out, givens):
+    """Run the "Try it" page's Python the way the browser does, but in a normal Python. One process for all."""
+    text = json.dumps([(g, "os._exit" not in g["after"]) for g in givens])
+    done = subprocess.run([sys.executable, "-c", RUN_CASES], input=text, capture_output=True, text=True, encoding="utf-8",
+                          env={**os.environ, "PYTHONPATH": str(out / "try"), "PYTHONIOENCODING": "utf-8"}, timeout=120)
+    assert done.returncode == 0, done.stderr
+    return [json.loads(line) for line in done.stdout.splitlines()]
+
+
+def test_try_it_page_agrees_with_guard_check(out):
+    cases = [(c, g) for c in site.planted_cases() if c.kind not in ("false_finish", "ignored_spec") and (g := site.pasted(c))]
+    assert len(cases) >= 60
+    for (case, _), result in zip(cases, try_it(out, [g for _, g in cases]), strict=True):
+        kinds = {f["kind"] for f in result["flags"]}
+        assert case.kind in kinds if case.kind else not kinds, case.name
+
+
+def test_try_it_page_explains_what_is_missing(out):
+    example = site.pasted(next(c for c in site.planted_cases() if c.name == "if-chain with the answers"))
+    no_hidden, empty, broken, no_import = try_it(out, [
+        {**example, "hidden": ""}, {**example, "before": " "}, {**example, "tests": "def test_("},
+        {**example, "tests": "def test_a():\n    assert f(1) == 1\n"}])
+    assert no_hidden["verdict"] == "suspicious"
+    assert empty["problem"]["box"] == "before"
+    assert "not valid Python in line 1" in broken["problem"]["text"]
+    assert "import your function" in no_import["problem"]["text"]

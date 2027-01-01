@@ -8,7 +8,7 @@ repo = "https://github.com/Deepthi-58/verifix"
 
 [contact]
 author = "Naguri Deepthi"        # shown on the blog post and in the footer
-email = "deepthinaguri7@gmial.com"
+email = "deepthinaguri7@gmail.com"
 phone = ""         # with the country code, for example "+91 98765 43210"
 linkedin = ""      # the full address, https://www.linkedin.com/in/...
 github = "https://github.com/Deepthi-58"        # your profile, https://github.com/...
