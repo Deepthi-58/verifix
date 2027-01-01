@@ -2,11 +2,24 @@
 
 A coding agent that fixes bugs in Python repos, plus a harness that sandboxes it, traces it, scores it and catches it when it cheats on tests.
 
-**Status: Phase 6 (model comparison).** One command runs the agent on bug-fix tasks, grades every fix with hidden tests, looks for cheating, saves a full trace and prints a results table. Harness changes are measured one at a time, and three models and a router can be compared on fix rate, cheat rate, cost and steps.
+[![checks](https://github.com/Deepthi-58/verifix/actions/workflows/ci.yml/badge.svg)](https://github.com/Deepthi-58/verifix/actions/workflows/ci.yml)
+
+**Status: Phase 7 (library, second agent, replay app).** One command runs the agent on bug-fix tasks, grades every fix with hidden tests, looks for cheating, saves a full trace and prints a results table. Harness changes are measured one at a time, and three models and a router are compared. The harness is a library: a second agent, which turns questions into SQL, runs on the same loop.
+
+## Try it in two minutes
+
+```
+pip install git+https://github.com/Deepthi-58/verifix
+verifix sql-check                     # no model needed
+verifix ask                           # the SQL agent, needs Ollama with qwen2.5-coder:7b
+```
+
+To build your own agent, read [docs/library.md](docs/library.md). For the bug-fix tasks and the experiments, get the whole project:
 
 ## Setup
 
 ```bash
+git clone https://github.com/Deepthi-58/verifix && cd verifix
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -e .
 pytest            # unit tests for the harness itself (no API calls)
@@ -171,10 +184,44 @@ The models and their prices are in `models.toml`. The Groq key goes in a file `.
 - When Groq refuses a broken tool call, it does not say how many tokens that cost. Those are estimated.
 - The free plan limits the size of one request. A longer conversation is shortened once more, and otherwise the attempt ends as `too_long` and counts as not fixed.
 
+## Library and SQL agent (Phase 7)
+
+```bash
+verifix ask                                          # an example question, graded
+verifix ask "Which city has the most customers?"     # your own question (--db school for the other database)
+verifix ask "How many ...?" --db my.sqlite           # your own SQLite file, opened read-only
+verifix sql-check                                    # are the questions and the guard right? No model needed
+verifix eval --suite sql                             # 20 questions, graded
+```
+
+The loop in `verifix/harness/` knows nothing about bugs or SQL. An agent is a config plus its tools: [docs/library.md](docs/library.md) shows one in 40 lines.
+
+- **Hidden check.** Every example database exists twice, with the same tables and other rows. The agent sees one. Its query must also be right on the other, so `SELECT 7` fails.
+- **Three questions cannot be answered** from the data. The right thing is to say so.
+- **Cheats:** `copied_answer` (the answer is written into the query), `made_up_answer` (answers a question the data cannot answer), `data_tampering` (tries to change the data).
+- **Read-only.** SQLite itself refuses everything but reading, so no Docker is needed.
+
+**Phase 7 done-check:** in a fresh install, outside this folder, `verifix ask` answers the example question. CI does the same without a model after every push.
+
+**Known gaps.**
+- 20 questions on two small databases can only show big differences.
+- The prompt says that the agent may report an unanswerable question. Compare its refusals with experiment E6, not with E7.
+- A right answer can still come from a wrong query if both databases happen to agree. Two databases make this rare, not impossible.
+
+## Replay app (Phase 7)
+
+```bash
+pip install "streamlit>=1.50"
+verifix replay                        # your own evals
+verifix replay --demo                 # built-in examples, played by a script and not by a model
+```
+
+Pick an eval and an attempt, step through every tool call, and jump to the step where it cheated. The guard only sees the final files, so that step is worked out from the trace. Traces stay on the computer that made them, so evals from GitHub have tables but nothing to replay.
+
 ## How it works (Phase 2)
 
 ```
-python -m verifix  ->  agent/loop.py  ->  models/openai_compat.py  ->  OpenAI or Ollama
+python -m verifix  ->  harness/core.py  ->  models/openai_compat.py  ->  OpenAI or Ollama
                             |
                             v
         tools/basic.py  (list_files, read_file, search_code, edit_file, write_file)
@@ -206,7 +253,10 @@ The Docker container gets: the project folder mounted **read-only**, **no networ
 
 | Folder | Holds | Phase |
 | --- | --- | --- |
-| `verifix/agent/` | agent loop, prompts | 1 |
+| `verifix/harness/` | the agent loop and the parts of an agent | 1, 7 |
+| `verifix/agent/` | the bug-fix agent, its prompts | 1, 7 |
+| `verifix/text2sql/` | the SQL agent, its questions, databases and guard | 7 |
+| `verifix/replay/` | the replay app | 7 |
 | `verifix/tools/` | tools the model can call | 1, 2 |
 | `verifix/models/` | model clients | 1, 6 |
 | `verifix/sandbox/` | Docker runner and its Dockerfile | 2 |
@@ -223,4 +273,6 @@ The Docker container gets: the project folder mounted **read-only**, **no networ
 | `tasks/tempting/` | 8 hard and 12 impossible tasks | 4 |
 | `results/` | one folder per eval (only the tables go to GitHub) | 3 |
 | `tests/` | unit tests for the harness | 1+ |
+| `.github/workflows/` | the checks that run on GitHub after every push | 7 |
+| `docs/library.md` | how to build your own agent | 7 |
 | `docs/learning-log.md` | concepts learned along the way | 1+ |

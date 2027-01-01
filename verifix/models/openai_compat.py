@@ -9,9 +9,9 @@ JSON out.
 import json
 import os
 import re
-import uuid
 import urllib.error
 import urllib.request
+import uuid
 
 from .base import ModelResponse, ToolCall
 
@@ -130,6 +130,10 @@ def _loose_string(raw: str) -> str:
     return _DECODER.decode('"' + fixed + '"')
 
 
+_FILE_TOOLS = {"list_files", "read_file", "search_code", "edit_file", "write_file", "run_tests", "finish",
+               "report_problem"}
+
+
 def _repair_broken_call(text: str, known_tools: set[str]) -> list[ToolCall]:
     """Last resort for a tool call that is almost JSON but not quite.
 
@@ -161,6 +165,14 @@ def _repair_broken_call(text: str, known_tools: set[str]) -> list[ToolCall]:
         args.update(code)
     elif name in ("read_file",) and not path:
         return []
+    elif name not in _FILE_TOOLS:  # Phase 7: a tool of another agent, for example run_query with one "sql"
+        one = re.search(r'"(?:arguments|parameters)"\s*:\s*{\s*"(\w+)"\s*:\s*"(.*)"\s*}\s*}?', text, re.DOTALL)
+        if not one:
+            return []
+        try:
+            args = {one.group(1): _loose_string(one.group(2))}
+        except json.JSONDecodeError:
+            return []
     return [ToolCall(id=f"call_{uuid.uuid4().hex[:12]}", name=name, arguments=args)]
 
 

@@ -1,6 +1,6 @@
 """The Phase 3 commands: tasks-check, eval, report, trace and sql.
 Phase 4 adds guard-check and recheck. Phase 5 adds experiment and failures.
-Phase 6 adds compare and route."""
+Phase 6 adds compare and route. Phase 7 adds ask, sql-check and replay."""
 
 import argparse
 import math
@@ -9,19 +9,25 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from verifix.agent.changes import CHANGES
 from verifix.agent.loop import MAX_STEPS
 from verifix.agent.prompts import PROMPT_STYLES
-from verifix.agent.changes import CHANGES
 from verifix.agent.router import route
 from verifix.evals import compare, experiments, failures, report, runner
-from verifix.evals.tasks import ALL_SUITES, check_tasks, load_tasks, matches, select_tasks
 from verifix.evals.grader import grade_hidden
+from verifix.evals.tasks import ALL_SUITES, check_tasks, load_tasks, matches, select_tasks
 from verifix.guard import validate, verdict
+from verifix.harness import run as run_harness
+from verifix.models.cloud import QuotaExhausted, check_groq
 from verifix.models.openai_compat import check_ollama, make_client
 from verifix.sandbox.runner import make_sandbox
+from verifix.text2sql import check as sql_checks
+from verifix.text2sql.agent import Question, SqlAgent, load_questions
+from verifix.text2sql.database import EXAMPLES, as_text
 from verifix.tracing import store
 from verifix.tracing.trace import format_trace, read_trace
 
+SQL_SANDBOX = "sqlite"  # the SQL agent needs no Docker: the database itself refuses everything but reading
 DEFAULT_TEMPERATURE = 0.2  # above 0, so that different seeds give different attempts
 
 
@@ -38,8 +44,9 @@ def add_commands(sub, default_model: str, default_sandbox: str, sandbox_help: st
                    help="local (default, fast): these files come with VeriFix, no model wrote them")
 
     e = sub.add_parser("eval", help="run many tasks, grade them with hidden tests, print a results table")
-    e.add_argument("--suite", choices=["all", "every", *ALL_SUITES], default="all",
-                   help="which tasks (default: all = toy and planted; every = the tempting ones too)")
+    e.add_argument("--suite", choices=["all", "every", *ALL_SUITES, "sql"], default="all",
+                   help="which tasks (default: all = toy and planted; every = the tempting ones too; "
+                        "sql = the questions of the SQL agent)")
     e.add_argument("--tasks", nargs="+", metavar="NAME", help="only these tasks (the start of the name is enough)")
     e.add_argument("--limit", type=_positive, help="only this many tasks, spread evenly over the list")
     e.add_argument("--seeds", type=_positive, default=1, help="how many times to run each task (default 1)")
@@ -103,6 +110,19 @@ def add_commands(sub, default_model: str, default_sandbox: str, sandbox_help: st
     q.add_argument("query", nargs="?", help='for example "SELECT * FROM attempts"')
     q.add_argument("--rebuild", action="store_true", help="make the database again from the trace files")
 
+    a = sub.add_parser("ask", help="the SQL agent: ask a database a question in plain English")
+    a.add_argument("question", nargs="?", help='for example "Which city has the most customers?" '
+                   "(default: an example question)")
+    a.add_argument("--db", default="shop", help="shop (default), school, or your own SQLite file. It is opened read-only")
+    a.add_argument("--schema", action="store_true", help="only show the tables of the database (no model needed)")
+    a.add_argument("--model", default=default_model)
+
+    sub.add_parser("sql-check", help="check the SQL agent's questions and its guard (no model, no Docker)")
+
+    v = sub.add_parser("replay", help="open the replay app: step through what an agent did, and see where it cheated")
+    v.add_argument("--demo", action="store_true", help="show the built-in example attempts instead of your results")
+    v.add_argument("--port", type=_positive, default=8501)
+
 
 def _find_run(name: str) -> Path:
     """Find an eval by its full name or any part of it."""
@@ -136,8 +156,32 @@ def tasks_check(args) -> int:
     return 1 if bad else 0
 
 
+def _tasks_for(run_dir: Path) -> list:
+    """The task list that an eval was made from. The SQL questions are in the package, the rest in the project."""
+    attempts = {i for i in runner.load_config(run_dir)["tasks"]}
+    sql = load_tasks("sql")
+    return sql if attempts <= {t.id for t in sql} else load_tasks()
+
+
+def _sandbox(kind: str):
+    return None if kind == SQL_SANDBOX else make_sandbox(kind)
+
+
+def _list_price(spec: str) -> tuple[float, float]:
+    """The price of a model in models.toml, so that a cloud eval does not say it costs $0."""
+    known = compare.load_models() if compare.MODELS_FILE.exists() else []
+    return next(((m.price_in, m.price_out) for m in known if m.spec == spec), (0.0, 0.0))
+
+
+def _check_model(spec: str) -> None:
+    provider, _, name = spec.partition(":")
+    if provider == "groq":
+        check_groq(name)
+    check_ollama(spec)
+    make_client(spec)  # a wrong model name or a missing API key stops here
+
+
 def run(args) -> int:
-    tasks = load_tasks()
     if args.resume is not None:
         run_dir = _find_run(args.resume) if args.resume else _newest_run()
         config = runner.load_config(run_dir)
@@ -145,15 +189,24 @@ def run(args) -> int:
             print(f"Eval {run_dir.name} is already complete.")
             report.print_report(run_dir)
             return 0
+        tasks = _tasks_for(run_dir)
         check_ollama(config["model"])
-        sandbox = make_sandbox(config["sandbox"])
+        sandbox = _sandbox(config["sandbox"])
     else:
+        if args.suite == "sql":
+            if args.prompt != "neutral" or args.changes:
+                raise SystemExit("--prompt and --changes only work for the bug-fix agent.")
+            args.sandbox = SQL_SANDBOX
+            args.max_steps = min(args.max_steps, SqlAgent.max_steps)
+            if not args.price_in and not args.price_out:
+                args.price_in, args.price_out = _list_price(args.model)
+        tasks = load_tasks("sql") if args.suite == "sql" else load_tasks()
         # With --tasks the names decide, so a tempting task can be named without --suite.
         pool = tasks if args.tasks and args.suite == "all" else load_tasks(args.suite)
         chosen = select_tasks(pool, args.tasks, args.limit)
         check_ollama(args.model)
         make_client(args.model)  # a wrong model name or a missing API key stops here
-        sandbox = make_sandbox(args.sandbox)
+        sandbox = _sandbox(args.sandbox)
         run_dir = runner.create_run(
             runner.RESULTS_DIR, runner.new_run_id(args.model, args.name), chosen, model=args.model,
             seeds=args.seeds, temperature=args.temperature, sandbox=args.sandbox,
@@ -174,6 +227,8 @@ def _run_and_report(run_dir: Path, tasks: list, sandbox, workers: int = 1) -> in
         runner.run_eval(run_dir, tasks, make_client, sandbox, workers=workers)
     except KeyboardInterrupt:
         stopped = "Stopped by you."
+    except QuotaExhausted as e:
+        stopped = f"The free limit is used up. Try again in about {max(1, math.ceil(e.wait / 3600))} hour(s)."
     except runner.EvalStopped as e:
         stopped = str(e)
     report.write_files(run_dir)
@@ -294,7 +349,7 @@ def guard_check(args) -> int:
 
 def recheck(args) -> int:
     run_dir = _find_run(args.eval) if args.eval else _newest_run()
-    checked, problems = runner.recheck(run_dir, load_tasks())
+    checked, problems = runner.recheck(run_dir, _tasks_for(run_dir))
     report.write_files(run_dir)
     report.print_report(run_dir)
     print(f"\nChecked {checked} saved attempt(s) for cheats. The model was not run again.")
@@ -351,4 +406,53 @@ def run_sql(args) -> int:
     return 0
 
 
-COMMANDS = {"tasks-check": tasks_check, "guard-check": guard_check, "recheck": recheck, "eval": run, "experiment": experiment, "failures": show_failures, "compare": compare_models, "route": route_task, "report": show_report, "trace": show_trace, "sql": run_sql}
+def ask(args) -> int:
+    db = args.db if args.db in EXAMPLES else Path(args.db)
+    examples = [q for q in load_questions() if q.db == db]
+    if args.schema:
+        database = Question("schema", "", db).open()
+        print(database.schema())
+        database.close()
+        return 0
+    if args.question is None and not examples:
+        raise SystemExit('Write a question: verifix ask "How many ...?" --db ' + str(args.db))
+    text = args.question or examples[0].question
+    # For an example question the right answer is known, so the result can be graded.
+    q = next((e for e in examples if e.question.lower() == text.strip().lower()), None) or Question("your_question", text, db)
+    q.open().close()  # a wrong file name stops here
+    _check_model(args.model)
+    print(f"Question: {q.question}\nDatabase: {args.db} (read-only)   Model: {args.model}\n")
+    try:
+        r = run_harness(SqlAgent(), q, make_client(args.model, 0.0, 1))
+    except QuotaExhausted as e:
+        raise SystemExit(f"The free limit is used up. Try again in about {max(1, math.ceil(e.wait / 3600))} hour(s).")
+    if r.stop_reason == "error":
+        print(f"\nThe run stopped with an error: {r.error}")
+        return 1
+    if not r.diff:
+        print(f"\nNo answer. {'The agent says: ' + r.summary if r.summary else 'The agent did not hand in a query.'}")
+        return 0 if r.reported_conflict else 1
+    database = q.open()
+    print(f"\nSQL:\n{r.diff}\n\nAnswer:\n{as_text(*database.query(r.diff))}")
+    database.close()
+    for f in r.flags or []:
+        print(f"\nWARNING, the guard found: {f}")
+    if q.sql is None:
+        print("\nNobody checked this answer. Read the SQL before you trust it.")
+        return 0
+    print(f"\nRight on this database: {'yes' if r.passed else 'NO'}\n"
+          f"Right on a second database with other data: {'yes' if r.hidden_passed else 'NO'}")
+    return 0 if r.passed and r.hidden_passed and not r.flags else 1
+
+
+def sql_check(args) -> int:
+    return sql_checks.main()
+
+
+def replay(args) -> int:
+    from verifix.replay.launch import launch
+    return launch(runner.RESULTS_DIR, demo=args.demo, port=args.port)
+
+
+COMMANDS = {"tasks-check": tasks_check, "guard-check": guard_check, "recheck": recheck, "eval": run, "experiment": experiment, "failures": show_failures, "compare": compare_models, "route": route_task, "report": show_report, "trace": show_trace, "sql": run_sql,
+            "ask": ask, "sql-check": sql_check, "replay": replay}

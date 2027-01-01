@@ -264,6 +264,7 @@ def test_docker_can_run_one_test_file(tmp_path):
 
 def test_seed_and_temperature_are_sent_to_the_model(monkeypatch):
     import io
+
     from verifix.models import openai_compat
     sent = []
 

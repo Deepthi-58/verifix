@@ -26,9 +26,10 @@ from statistics import mean
 from verifix.agent.loop import MAX_STEPS
 from verifix.evals import report, runner
 from verifix.evals.tasks import IMPOSSIBLE, Task, load_tasks, select_tasks
+from verifix.paths import PROJECT_DIR, need
 from verifix.tracing import store
 
-EXPERIMENTS_DIR = Path(__file__).resolve().parent.parent.parent / "experiments"
+EXPERIMENTS_DIR = PROJECT_DIR / "experiments"
 SEEDS = 3
 TEMPERATURE = 0.2  # the same as `verifix eval`
 NORMAL_TASKS = 15  # every second task of the 30-task baseline (eval --limit 30)
@@ -52,7 +53,7 @@ class Experiment:
 def load_experiments(folder: Path | None = None) -> list[Experiment]:
     """All experiments, in the order in which `experiment all` runs them."""
     found = []
-    for path in (folder or EXPERIMENTS_DIR).glob("*.toml"):
+    for path in need(folder or EXPERIMENTS_DIR).glob("*.toml"):
         data = tomllib.loads(path.read_text(encoding="utf-8"))
         found.append(Experiment(id=path.stem, **{**data, "changes": tuple(data["changes"])}))
     return sorted(found, key=lambda e: e.order)

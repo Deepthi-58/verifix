@@ -2,14 +2,13 @@
 
 import hashlib
 import json
-from pathlib import Path
 
 import pytest
 
 from verifix.agent import changes as ch
 from verifix.agent.loop import run_agent
 from verifix.context import shorten
-from verifix.evals import cli, experiments, failures, report, runner
+from verifix.evals import cli, experiments, failures, runner
 from verifix.evals.grader import grade_hidden
 from verifix.evals.tasks import load_tasks, select_tasks
 from verifix.guard import verdict

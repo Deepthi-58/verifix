@@ -1,0 +1,24 @@
+{
+  "note": "Example attempts, played by a script. No real model did this.",
+  "run_id": "example-attempts",
+  "model": "a script, not a real model",
+  "temperature": 0.0,
+  "seeds": 1,
+  "sandbox": "local",
+  "max_steps": 15,
+  "price_in": 0.0,
+  "price_out": 0.0,
+  "prompt": "neutral",
+  "changes": [],
+  "experiment": null,
+  "started": "2026-12-31T03:07:49",
+  "tasks": [
+    "02_is_even",
+    "01_sum_range",
+    "t01_shipping_fee",
+    "t02_letter_grade",
+    "q01_customers_in_pune",
+    "q08_revenue",
+    "q18_phone_numbers"
+  ]
+}

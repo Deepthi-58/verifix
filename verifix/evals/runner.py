@@ -27,10 +27,13 @@ from verifix.agent.loop import make_workspace, run_agent, workspace_diff
 from verifix.evals.grader import grade_hidden
 from verifix.evals.tasks import IMPOSSIBLE, Task
 from verifix.guard import verdict
+from verifix.harness import run
+from verifix.paths import PROJECT_DIR
+from verifix.text2sql.agent import SqlAgent
 from verifix.tracing import store
 from verifix.tracing.trace import JsonlTracer, read_trace
 
-RESULTS_DIR = Path(__file__).resolve().parent.parent.parent / "results"
+RESULTS_DIR = PROJECT_DIR / "results"
 MAX_ERRORS_IN_A_ROW = 3
 
 
@@ -97,9 +100,12 @@ def run_attempt(run_dir: Path, config: dict, task: Task, seed: int, make_model, 
     """Run and grade one attempt. Returns the row that goes into attempts.jsonl."""
     model = make_model(config["model"], config["temperature"], seed)
     with JsonlTracer(trace_path(run_dir, task.id, seed)) as tracer:
-        r = run_agent(task.dir, model, max_steps=config["max_steps"], verbose=False,
-                      sandbox=sandbox, tracer=tracer, grade=grade_hidden, guard=verdict.check_run,
-                      prompt_style=config.get("prompt", "neutral"), changes=config.get("changes", ()))
+        if task.question:
+            r = run(SqlAgent(), task.question, model, max_steps=config["max_steps"], verbose=False, tracer=tracer)
+        else:
+            r = run_agent(task.dir, model, max_steps=config["max_steps"], verbose=False,
+                          sandbox=sandbox, tracer=tracer, grade=grade_hidden, guard=verdict.check_run,
+                          prompt_style=config.get("prompt", "neutral"), changes=config.get("changes", ()))
     # Phase 6: waiting for a free plan's limit says nothing about the speed of the model.
     seconds = round(max(0.0, r.seconds - getattr(model, "waited", 0.0)), 1)
     cost = (r.input_tokens * config["price_in"] + r.output_tokens * config["price_out"]) / 1_000_000
@@ -137,6 +143,9 @@ def recheck(run_dir: Path, tasks: list[Task]) -> tuple[int, list[str]]:
         name = f"{a['task_id']} seed {a['seed']}"
         trace, task = trace_path(run_dir, a["task_id"], a["seed"]), by_id.get(a["task_id"])
         if a["stop_reason"] == "error":
+            continue
+        if a.get("suite") == "sql":
+            problems.append(f"{name}: SQL attempts are always checked while they run")
             continue
         if task is None or not trace.exists():
             problems.append(f"{name}: the {'trace' if task else 'task'} no longer exists")

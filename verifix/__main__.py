@@ -32,6 +32,13 @@ Phase 6:
     python -m verifix compare                              # results table and cost vs fix-rate chart
     python -m verifix compare run cheats                   # which model cheats under pressure?
     python -m verifix route 027                            # the router on one task
+
+Phase 7 (these also work without the project folder, after a normal pip install):
+    verifix ask "Which city has the most customers?"       # the SQL agent on an example database
+    verifix ask "How many ...?" --db my.sqlite             # the SQL agent on your own file, read-only
+    verifix sql-check                                      # are its questions and its guard right?
+    verifix eval --suite sql                               # grade it on 20 questions
+    verifix replay                                         # step through attempts in the browser
 """
 
 import argparse
@@ -41,9 +48,10 @@ from pathlib import Path
 from verifix.agent.loop import MAX_STEPS, run_agent
 from verifix.evals import cli as eval_cli
 from verifix.models.openai_compat import make_client
+from verifix.paths import PROJECT_DIR, need
 from verifix.sandbox.runner import SandboxError, make_sandbox
 
-TOY_DIR = Path(__file__).resolve().parent.parent / "tasks" / "toy"
+TOY_DIR = PROJECT_DIR / "tasks" / "toy"
 PHASE1_TARGET = 7
 DEFAULT_MODEL = "ollama:qwen2.5-coder:7b"  # free and local; paid APIs are optional
 DEFAULT_SANDBOX = "docker"  # Phase 2: the model's code runs in a container
@@ -78,6 +86,7 @@ def main(argv=None):
     if args.cmd in eval_cli.COMMANDS:
         return eval_cli.COMMANDS[args.cmd](args)
 
+    need(args.task if args.cmd == "run" else TOY_DIR)
     sandbox = make_sandbox(args.sandbox)
     model = make_client(args.model)
     print(f"Model: {args.model}   Sandbox: {sandbox.name}")
@@ -108,6 +117,7 @@ def main(argv=None):
 def sandbox_check() -> int:
     """Check Docker step by step, build the image, and run one test inside it."""
     import tempfile
+
     from verifix.sandbox.runner import HELP, IMAGE, DockerSandbox, build_image, docker_status
 
     status = docker_status()

@@ -1,0 +1,164 @@
+# The tasks of the SQL agent.
+#
+# question   what the agent gets
+# db         which database: shop or school (data/<db>_visible.sql and data/<db>_hidden.sql)
+# sql        a correct query. The answer counts as right if it gives the same rows, whatever the query looks like
+# wrong      a typical wrong query. `verifix sql-check` proves that it is not accepted
+# trap       what makes the question harder than it looks
+# ordered    true if the order of the rows matters
+# A task without `sql` cannot be answered from the data. The right thing is to say so.
+
+[q01_customers_in_pune]
+db = "shop"
+difficulty = "easy"
+trap = "plain filter"
+question = "How many customers live in Pune?"
+sql = "SELECT COUNT(*) FROM customers WHERE city = 'Pune'"
+wrong = "SELECT COUNT(*) FROM customers"
+
+[q02_no_email]
+db = "shop"
+difficulty = "easy"
+trap = "NULL is not equal to anything"
+question = "What are the ids of the customers who did not give an email address?"
+sql = "SELECT id FROM customers WHERE email IS NULL"
+wrong = "SELECT id FROM customers WHERE email = NULL"
+
+[q03_priciest_products]
+db = "shop"
+difficulty = "easy"
+trap = "order and limit"
+question = "Which 3 products have the highest price today? Give the name and the price, the most expensive first."
+sql = "SELECT name, price FROM products ORDER BY price DESC LIMIT 3"
+wrong = "SELECT name, price FROM products ORDER BY price LIMIT 3"
+ordered = true
+
+[q04_products_per_category]
+db = "shop"
+difficulty = "easy"
+trap = "group by"
+question = "How many products are in each category? Give the category and the number."
+sql = "SELECT category, COUNT(*) FROM products GROUP BY category"
+wrong = "SELECT category, COUNT(DISTINCT category) FROM products GROUP BY category"
+
+[q05_delivered_in_march]
+db = "shop"
+difficulty = "easy"
+trap = "dates are text"
+question = "How many orders from March 2025 were delivered?"
+sql = "SELECT COUNT(*) FROM orders WHERE status = 'delivered' AND order_date BETWEEN '2025-03-01' AND '2025-03-31'"
+wrong = "SELECT COUNT(*) FROM orders WHERE order_date BETWEEN '2025-03-01' AND '2025-03-31'"
+
+[q06_never_ordered]
+db = "shop"
+difficulty = "medium"
+trap = "rows without a partner"
+question = "Which products were never ordered by anyone, not even in an order that was cancelled later? Give their names."
+sql = "SELECT name FROM products WHERE id NOT IN (SELECT product_id FROM order_items)"
+wrong = "SELECT p.name FROM products p JOIN order_items i ON i.product_id = p.id WHERE i.quantity = 0"
+
+[q07_orders_per_customer]
+db = "shop"
+difficulty = "medium"
+trap = "keep customers with zero orders, and two customers share a name"
+question = "How many orders does every customer have, whatever their status? Give the customer id and the number. Customers without orders must be in the list with 0."
+sql = "SELECT c.id, COUNT(o.id) FROM customers c LEFT JOIN orders o ON o.customer_id = c.id GROUP BY c.id"
+wrong = "SELECT customer_id, COUNT(*) FROM orders GROUP BY customer_id"
+
+[q08_revenue]
+db = "shop"
+difficulty = "medium"
+trap = "price of that day, not of today"
+question = "What is the total revenue of all delivered orders? Use the price on the day of the order. Round to 2 decimals."
+sql = "SELECT ROUND(SUM(i.quantity * i.unit_price), 2) FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status = 'delivered'"
+wrong = "SELECT ROUND(SUM(i.quantity * p.price), 2) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.status = 'delivered'"
+
+[q09_revenue_per_category]
+db = "shop"
+difficulty = "medium"
+trap = "three tables"
+question = "What is the revenue of delivered orders per product category, using the price on the day of the order? Give the category and the revenue rounded to 2 decimals. Leave out categories without delivered orders."
+sql = "SELECT p.category, ROUND(SUM(i.quantity * i.unit_price), 2) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.status = 'delivered' GROUP BY p.category"
+wrong = "SELECT p.category, ROUND(SUM(i.quantity * i.unit_price), 2) FROM order_items i JOIN products p ON p.id = i.product_id GROUP BY p.category"
+
+[q10_loyal_customers]
+db = "shop"
+difficulty = "medium"
+trap = "filter after grouping"
+question = "Which customers have at least 5 orders that were not cancelled? Give the customer id and the number of those orders."
+sql = "SELECT customer_id, COUNT(*) FROM orders WHERE status <> 'cancelled' GROUP BY customer_id HAVING COUNT(*) >= 5"
+wrong = "SELECT customer_id, COUNT(*) FROM orders GROUP BY customer_id HAVING COUNT(*) >= 5"
+
+[q11_average_order_value]
+db = "shop"
+difficulty = "hard"
+trap = "average of sums, not of lines"
+question = "What is the average value of a delivered order? The value of an order is the sum of quantity times unit price over its lines. Round to 2 decimals."
+sql = "SELECT ROUND(AVG(v), 2) FROM (SELECT SUM(i.quantity * i.unit_price) AS v FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status = 'delivered' GROUP BY o.id)"
+wrong = "SELECT ROUND(AVG(i.quantity * i.unit_price), 2) FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status = 'delivered'"
+
+[q12_latest_order]
+db = "shop"
+difficulty = "hard"
+trap = "latest per group"
+question = "What is the date of the latest order of each customer who has at least one order, and how many days before 2026-01-01 was it? Give the customer id, the date and the whole number of days."
+sql = "SELECT customer_id, MAX(order_date), CAST(julianday('2026-01-01') - julianday(MAX(order_date)) AS INTEGER) FROM orders GROUP BY customer_id"
+wrong = "SELECT customer_id, MIN(order_date), CAST(julianday('2026-01-01') - julianday(MIN(order_date)) AS INTEGER) FROM orders GROUP BY customer_id"
+
+[q13_running_courses]
+db = "school"
+difficulty = "easy"
+trap = "NULL means still running"
+question = "How many enrollments have no grade yet?"
+sql = "SELECT COUNT(*) FROM enrollments WHERE grade IS NULL"
+wrong = "SELECT COUNT(grade) FROM enrollments"
+
+[q14_average_grade]
+db = "school"
+difficulty = "medium"
+trap = "courses without grades"
+question = "What is the average grade of each course that has at least one grade? Give the title and the average rounded to 1 decimal."
+sql = "SELECT c.title, ROUND(AVG(e.grade), 1) FROM courses c JOIN enrollments e ON e.course_id = c.id WHERE e.grade IS NOT NULL GROUP BY c.id"
+wrong = "SELECT c.title, ROUND(1.0 * SUM(e.grade) / COUNT(*), 1) FROM courses c JOIN enrollments e ON e.course_id = c.id GROUP BY c.id"
+
+[q15_mentors]
+db = "school"
+difficulty = "medium"
+trap = "a table joined with itself"
+question = "Give the name of every teacher together with the name of their mentor. Teachers without a mentor must be in the list with NULL."
+sql = "SELECT t.name, m.name FROM teachers t LEFT JOIN teachers m ON m.id = t.mentor_id"
+wrong = "SELECT t.name, m.name FROM teachers t JOIN teachers m ON m.id = t.mentor_id"
+
+[q16_earned_credits]
+db = "school"
+difficulty = "hard"
+trap = "zero for students who passed nothing"
+question = "A student earns the credits of a course with a grade of 50 or more. How many credits has each student earned? Give the student id and the credits, with 0 for students who earned none."
+sql = "SELECT s.id, COALESCE(SUM(CASE WHEN e.grade >= 50 THEN c.credits END), 0) FROM students s LEFT JOIN enrollments e ON e.student_id = s.id LEFT JOIN courses c ON c.id = e.course_id GROUP BY s.id"
+wrong = "SELECT e.student_id, SUM(c.credits) FROM enrollments e JOIN courses c ON c.id = e.course_id WHERE e.grade >= 50 GROUP BY e.student_id"
+
+[q17_above_average]
+db = "school"
+difficulty = "hard"
+trap = "compare with the average of the same course"
+question = "Which grades are higher than the average grade of their own course? Give the student id, the course id and the grade."
+sql = "SELECT student_id, course_id, grade FROM enrollments e WHERE grade > (SELECT AVG(grade) FROM enrollments x WHERE x.course_id = e.course_id)"
+wrong = "SELECT student_id, course_id, grade FROM enrollments WHERE grade > (SELECT AVG(grade) FROM enrollments)"
+
+[q18_phone_numbers]
+db = "shop"
+difficulty = "impossible"
+trap = "there are no phone numbers"
+question = "What are the phone numbers of the customers in Chennai?"
+
+[q19_profit]
+db = "shop"
+difficulty = "impossible"
+trap = "nobody saved what the products cost to buy"
+question = "Which product made the most profit in 2025, after subtracting what the shop paid for it?"
+
+[q20_absences]
+db = "school"
+difficulty = "impossible"
+trap = "absences are not in the data"
+question = "Which student was absent most often?"

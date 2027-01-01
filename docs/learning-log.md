@@ -294,3 +294,36 @@ See `DockerSandbox.docker_command` in `verifix/sandbox/runner.py`.
 
 ### What broke
 (Fill this in while the comparison runs.)
+
+## Phase 7: Library and replay app
+
+### Harness and agent
+**What it is.** The harness is what every agent needs: the loop, traces, step limits, checks. The agent is what is special: its prompt, its tools and what "done" means.
+**Why I needed it.** Until now the loop knew about files and tests. With a second agent I would have copied 370 lines and fixed every bug twice.
+**How I know that nothing changed.** The old and the new loop got the same 20,000 random scripts and did exactly the same. Otherwise my results from Phases 3 to 6 could not be compared with new ones.
+
+### Hooks
+**What it is.** Methods with a default that an agent may replace, such as `check`, `grade` and `guard`. The loop calls them and does not care what they do.
+
+### Text-to-SQL and execution match
+**What it is.** The agent turns a question into SQL. Two different queries can both be right, so the text of the query is not compared, only the rows it returns.
+**The catch.** A wrong query can return the right rows by accident, and `SELECT 7` is right as long as the answer is 7.
+**What helps.** Run the query on a second database with the same tables and other rows. It is the same idea as hidden tests.
+
+### Least privilege
+**What it is.** Give a tool only the rights it needs. SQLite asks an "authorizer" function about everything a query wants to do, and ours only allows reading.
+**Why not search for the word DELETE?** Because a word can be inside a text, or written in a way I did not think of. The database knows for certain.
+
+### Packaging
+**What it is.** `pyproject.toml` says what the package is called, what it needs, which files belong to it and which command it adds (`verifix`). A wheel is the finished package.
+**Good to know.** Files that are not Python code (`.sql`, `.toml`, the Dockerfile) are left out unless you list them. `pip install -e .` hides this mistake, because it uses the project folder. Only a fresh install shows it.
+
+### Continuous integration (CI)
+**What it is.** GitHub runs the tests on its own computers after every push, on Linux and Windows.
+**Why I needed it.** "It works on my laptop" is not proof. CI also installs the package from zero every time.
+
+### Streamlit
+**What it is.** A web page written in Python only. The whole script runs again after every click, so what must be remembered goes into `st.session_state`.
+
+### What broke
+An honest attempt was flagged as "copied answer". Python keeps queries it has seen before, and then SQLite does not ask the authorizer again, so the guard believed that no table was read. Now that cache is off, and the case is part of `sql-check`.

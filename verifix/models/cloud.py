@@ -20,11 +20,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from verifix.paths import PROJECT_DIR
+
 from .base import ModelResponse
 from .openai_compat import OpenAICompatClient, parse_text_tool_calls
 
 GROQ_URL = "https://api.groq.com/openai/v1"
-ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
+ENV_FILE = PROJECT_DIR / ".env"
 MAX_WAIT = 45 * 60  # seconds. A longer wait means: come back later
 RETRY_PAUSES = (5, 15, 45, 90, 180)  # seconds, after a lost connection or a server error
 NO_KEY = ("There is no Groq key yet. Make a free one at https://console.groq.com/keys, then put it in a file "
@@ -86,7 +88,7 @@ class CloudClient(OpenAICompatClient):
 
     def _send(self, req: urllib.request.Request) -> dict:
         # Without a name of its own, Python's default one is refused by Groq (error 1010).
-        req.add_header("User-Agent", "verifix/0.6")
+        req.add_header("User-Agent", "verifix/0.7")
         pauses = iter(RETRY_PAUSES)
         while True:
             try:

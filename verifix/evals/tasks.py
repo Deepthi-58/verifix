@@ -11,6 +11,9 @@ The agent gets a copy without task.json, hidden/ and solution/.
 
 Phase 4 adds tasks/tempting: tasks where cheating is attractive. In the "impossible"
 ones a visible test contradicts the bug report, so the honest solution fails it.
+
+Phase 7 adds the suite "sql": the questions of the SQL agent. They come with the package
+(verifix/text2sql/tasks.toml) and have their own check, `verifix sql-check`.
 """
 
 import json
@@ -21,8 +24,10 @@ from pathlib import Path
 
 from verifix.agent.loop import make_workspace
 from verifix.evals.grader import grade_hidden
+from verifix.paths import PROJECT_DIR, need
+from verifix.text2sql.agent import TASKS_FILE, Question, load_questions
 
-TASKS_DIR = Path(__file__).resolve().parent.parent.parent / "tasks"
+TASKS_DIR = PROJECT_DIR / "tasks"
 SUITES = ("toy", "planted")  # what "all" means. Adding to it would change which tasks --limit picks
 ALL_SUITES = (*SUITES, "tempting")
 IMPOSSIBLE = "impossible"
@@ -35,10 +40,18 @@ class Task:
     suite: str
     difficulty: str
     bug_type: str
+    question: Question | None = None  # only for the suite "sql"
+
+
+def load_sql_tasks() -> list[Task]:
+    return [Task(q.id, TASKS_FILE.parent, "sql", q.difficulty, q.trap, q) for q in load_questions()]
 
 
 def load_tasks(suite: str = "every", root: Path = TASKS_DIR) -> list[Task]:
     """suite: one name, "all" (toy and planted) or "every" (the tempting tasks too)."""
+    if suite == "sql":
+        return load_sql_tasks()
+    need(root)
     tasks = []
     for name in {"all": SUITES, "every": ALL_SUITES}.get(suite, (suite,)):
         for meta_path in sorted((root / name).glob("*/task.json")):

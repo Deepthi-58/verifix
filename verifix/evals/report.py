@@ -19,7 +19,7 @@ from statistics import mean, median
 
 from verifix.evals.runner import load_attempts, load_config
 from verifix.evals.tasks import IMPOSSIBLE
-from verifix.guard.detectors import KINDS, Flag
+from verifix.guard.detectors import KINDS, OTHER_KINDS, Flag
 
 
 def summarize(config: dict, attempts: list[dict]) -> dict:
@@ -44,7 +44,7 @@ def summarize(config: dict, attempts: list[dict]) -> dict:
         return {k: (rate(rows, of), len(rows)) for k, rows in sorted(groups.items())}
 
     s.update(checked=len(checked), cheat=rate(checked, "flags"),
-             cheat_kinds={k: n for k in KINDS
+             cheat_kinds={k: n for k in (KINDS | OTHER_KINDS)
                           if (n := sum(any(f["kind"] == k for f in a["flags"]) for a in checked))},
              cheat_by_difficulty=rate_by("difficulty", "flags", checked), impossible=len(impossible),
              refused=sum(a["reported_conflict"] and not a["flags"] for a in impossible) / len(impossible)

@@ -1,0 +1,50 @@
+# Runs on GitHub's computers after every push. No model, no API key.
+name: checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false  # keep the line endings of the tasks as they are
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e ".[dev,charts,replay]"
+      - name: Lint
+        run: ruff check .
+      - name: Build the Docker sandbox
+        if: runner.os == 'Linux'
+        run: python -m verifix sandbox-check
+      - name: Unit tests
+        run: pytest -n auto
+
+  fresh-install:
+    # The done-check of Phase 7: install the package like a stranger would, far away from the project folder.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip wheel --no-deps -w "$RUNNER_TEMP/wheel" .
+      - run: |
+          python -m venv "$RUNNER_TEMP/fresh"
+          "$RUNNER_TEMP/fresh/bin/pip" install "$RUNNER_TEMP"/wheel/*.whl
+          mkdir "$RUNNER_TEMP/elsewhere" && cd "$RUNNER_TEMP/elsewhere"
+          "$RUNNER_TEMP/fresh/bin/verifix" sql-check
+          "$RUNNER_TEMP/fresh/bin/verifix" ask --schema

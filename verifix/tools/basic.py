@@ -22,14 +22,11 @@ run_tests itself lives in verifix/sandbox/runner.py, because where tests run
 import difflib
 from pathlib import Path
 
+from verifix.harness.types import ToolError
 from verifix.sandbox.runner import LocalSandbox
 
 MAX_SEARCH_RESULTS = 50
 SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules", ".pytest_cache"}
-
-
-class ToolError(Exception):
-    """An error the model should see and can recover from."""
 
 
 def _resolve(workspace: Path, path: str) -> Path:

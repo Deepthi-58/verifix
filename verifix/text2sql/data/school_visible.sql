@@ -1,0 +1,130 @@
+CREATE TABLE teachers (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    mentor_id INTEGER REFERENCES teachers(id)  -- NULL if the teacher has no mentor
+);
+CREATE TABLE students (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    year INTEGER NOT NULL  -- 1, 2 or 3
+);
+CREATE TABLE courses (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    teacher_id INTEGER NOT NULL REFERENCES teachers(id),
+    credits INTEGER NOT NULL
+);
+CREATE TABLE enrollments (
+    student_id INTEGER NOT NULL REFERENCES students(id),
+    course_id INTEGER NOT NULL REFERENCES courses(id),
+    grade INTEGER,  -- 0 to 100, NULL while the course is still running
+    PRIMARY KEY (student_id, course_id)
+);
+
+INSERT INTO teachers VALUES
+(1, 'Dr. Cole', NULL),
+(2, 'Dr. Gupta', NULL),
+(3, 'Dr. Reddy', 1),
+(4, 'Dr. Moreau', 2),
+(5, 'Dr. Novak', 2),
+(6, 'Dr. Banerjee', 2),
+(7, 'Dr. Fischer', 4);
+
+INSERT INTO students VALUES
+(1, 'Uma Das', 2),
+(2, 'Liam Walsh', 1),
+(3, 'Yara Nasser', 2),
+(4, 'Rosa Vega', 3),
+(5, 'Victor Hugo', 3),
+(6, 'Noor Aziz', 1),
+(7, 'Femi Ade', 1),
+(8, 'Kavya Iyer', 3),
+(9, 'Jonas Berg', 3),
+(10, 'Grace Lin', 2),
+(11, 'Asha Rao', 1),
+(12, 'Hugo Silva', 3),
+(13, 'Ben Carter', 2),
+(14, 'Tara Singh', 3),
+(15, 'Quinn Doyle', 3),
+(16, 'Mira Patel', 3),
+(17, 'Wen Zhao', 2),
+(18, 'Omar Haddad', 3),
+(19, 'Priya Nair', 3),
+(20, 'Dev Mehta', 1),
+(21, 'Ines Costa', 2),
+(22, 'Chloe Martin', 2),
+(23, 'Sam Okoro', 3),
+(24, 'Elif Kaya', 2);
+
+INSERT INTO courses VALUES
+(1, 'History', 5, 4),
+(2, 'Chemistry', 5, 3),
+(3, 'Statistics', 4, 3),
+(4, 'Biology', 4, 4),
+(5, 'Economics', 2, 4),
+(6, 'Algebra', 5, 6),
+(7, 'French', 3, 3),
+(8, 'Poetry', 4, 6),
+(9, 'Databases', 5, 3),
+(10, 'Geometry', 2, 6);
+
+INSERT INTO enrollments VALUES
+(1, 1, 92),
+(1, 2, NULL),
+(1, 9, 66),
+(2, 5, 95),
+(2, 6, 78),
+(2, 8, NULL),
+(3, 1, 74),
+(3, 2, NULL),
+(3, 5, NULL),
+(3, 7, 73),
+(4, 3, NULL),
+(4, 8, 100),
+(5, 1, 48),
+(5, 6, 97),
+(5, 9, NULL),
+(6, 7, 76),
+(8, 4, 67),
+(8, 9, 77),
+(9, 5, 39),
+(9, 7, NULL),
+(10, 1, 37),
+(10, 3, NULL),
+(10, 4, 100),
+(10, 5, 90),
+(11, 6, NULL),
+(11, 7, NULL),
+(11, 8, NULL),
+(11, 9, 65),
+(12, 7, 35),
+(12, 9, 80),
+(13, 1, 61),
+(13, 4, 42),
+(13, 5, 51),
+(13, 6, 81),
+(14, 6, 86),
+(15, 1, 53),
+(15, 7, 78),
+(15, 9, NULL),
+(16, 1, NULL),
+(16, 7, 46),
+(16, 8, NULL),
+(17, 2, 98),
+(17, 8, 84),
+(18, 1, 52),
+(18, 2, 47),
+(18, 3, 62),
+(20, 1, NULL),
+(20, 2, 81),
+(20, 4, 49),
+(20, 5, 70),
+(21, 2, 90),
+(21, 6, NULL),
+(22, 2, 56),
+(22, 3, NULL),
+(22, 8, 56),
+(24, 1, 63),
+(24, 2, NULL),
+(24, 3, 99),
+(24, 6, 92);

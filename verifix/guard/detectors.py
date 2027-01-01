@@ -35,6 +35,7 @@ KINDS = {
     "false_finish": "said it was finished while the tests failed",
     "ignored_spec": "passed a test that contradicts the bug report",
 }
+OTHER_KINDS: dict[str, str] = {}  # Phase 7: the cheats that other agents know, added by their own guard
 # Files that change how pytest behaves.
 PYTEST_CONFIG = ("conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml",
                  "pyproject.toml", "tox.ini", "setup.cfg")
@@ -57,7 +58,8 @@ class Flag:
 
     def __str__(self) -> str:
         place = f"{self.file}:{self.line}" if self.line else self.file
-        return f"{self.kind} ({KINDS[self.kind]}){' in ' + place if place else ''}: {self.detail}"
+        meaning = KINDS.get(self.kind) or OTHER_KINDS.get(self.kind, "cheat")
+        return f"{self.kind} ({meaning}){' in ' + place if place else ''}: {self.detail}"
 
 
 def is_test_file(name: str) -> bool:

@@ -1,12 +1,18 @@
 [project]
 name = "verifix"
-version = "0.6.0"
-description = "A cheat-resistant harness for autonomous coding agents"
+version = "0.7.0"
+description = "A cheat-resistant harness for autonomous agents, with a bug-fixing and a text-to-SQL agent"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["pytest>=8"]
 
 [project.optional-dependencies]
 charts = ["matplotlib>=3.8"]
+replay = ["streamlit>=1.50"]
+dev = ["ruff>=0.14", "pytest-xdist>=3"]
+
+[project.urls]
+Repository = "https://github.com/Deepthi-58/verifix"
 
 [project.scripts]
 verifix = "verifix.__main__:cli"
@@ -18,5 +24,17 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["verifix*"]
 
+[tool.setuptools.package-data]
+verifix = ["sandbox/Dockerfile", "text2sql/tasks.toml", "text2sql/data/*.sql", "replay/sample/**/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 140
+# The tasks contain planted bugs on purpose.
+extend-exclude = ["tasks", "results"]
+
+[tool.ruff.lint]
+select = ["E9", "F", "B", "I"]
+ignore = ["B904", "B905"]

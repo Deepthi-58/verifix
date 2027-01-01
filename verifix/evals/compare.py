@@ -22,8 +22,9 @@ from verifix.evals import experiments, report, runner
 from verifix.evals.tasks import IMPOSSIBLE, load_tasks
 from verifix.models.cloud import QuotaExhausted, check_groq
 from verifix.models.openai_compat import check_ollama
+from verifix.paths import PROJECT_DIR, need
 
-MODELS_FILE = Path(__file__).resolve().parent.parent.parent / "models.toml"
+MODELS_FILE = PROJECT_DIR / "models.toml"
 SETS = {"main": "E2", "cheats": "E7"}
 MEASURE = {"main": "fixed", "cheats": "cheated"}  # what each set of tasks is for
 SEEDS = {"main": 3, "cheats": 1}  # seed 1 alone is 20 tempting attempts per model. --seeds 3 runs all 60
@@ -45,7 +46,7 @@ class Model:
 
 
 def load_models(path: Path | None = None) -> list[Model]:
-    data = tomllib.loads((path or MODELS_FILE).read_text(encoding="utf-8"))
+    data = tomllib.loads(need(path or MODELS_FILE).read_text(encoding="utf-8"))
     return [Model(id=key, **values) for key, values in data.items()]
 
 
